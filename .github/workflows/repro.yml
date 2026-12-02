@@ -1,15 +1,18 @@
 name: Repro compile error
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   repro:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile tweak arm64 only, capture errors to file
+      - name: Compile tweak arm64+arm64e, capture both outputs
         run: |
           set +e
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "=== arm64 ===" > compile_out.txt
           xcrun -sdk iphoneos clang \
             -arch arm64 -isysroot "$SDK" -fobjc-arc \
             -miphoneos-version-min=15.0 \
@@ -20,8 +23,21 @@ jobs:
             -Wno-deprecated-declarations \
             -framework UIKit -framework Foundation \
             Sources/Tweak.m Sources/MinisDiagnostics.m \
-            -o /tmp/out.dylib > compile_out.txt 2>&1
-          echo "clang_exit=$?" >> compile_out.txt
+            -o /tmp/out.arm64.dylib >> compile_out.txt 2>&1
+          echo "arm64_exit=$?" >> compile_out.txt
+          echo "=== arm64e ===" >> compile_out.txt
+          xcrun -sdk iphoneos clang \
+            -arch arm64e -isysroot "$SDK" -fobjc-arc \
+            -miphoneos-version-min=15.0 \
+            -I. -ISources \
+            -dynamiclib -Wl,-undefined,dynamic_lookup \
+            -Wno-arc-performSelector-leaks \
+            -Wno-incompatible-pointer-types \
+            -Wno-deprecated-declarations \
+            -framework UIKit -framework Foundation \
+            Sources/Tweak.m Sources/MinisDiagnostics.m \
+            -o /tmp/out.arm64e.dylib >> compile_out.txt 2>&1
+          echo "arm64e_exit=$?" >> compile_out.txt
       - name: Commit compile output to repo
         run: |
           set -euo pipefail
