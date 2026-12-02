@@ -6,8 +6,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile tweak arm64 only
+      - name: Compile tweak arm64 only, capture errors to file
         run: |
+          set +e
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           xcrun -sdk iphoneos clang \
             -arch arm64 -isysroot "$SDK" -fobjc-arc \
@@ -19,5 +20,11 @@ jobs:
             -Wno-deprecated-declarations \
             -framework UIKit -framework Foundation \
             Sources/Tweak.m Sources/MinisDiagnostics.m \
-            -o /tmp/out.dylib 2>&1 | head -60
-          echo "=== clang exit above ==="
+            -o /tmp/out.dylib > compile_out.txt 2>&1
+          echo "clang_exit=$?" >> compile_out.txt
+          wc -l compile_out.txt
+      - name: Upload compile output
+        uses: actions/upload-artifact@v4
+        with:
+          name: compile-out
+          path: compile_out.txt
