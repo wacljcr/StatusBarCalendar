@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, master]
 
+permissions:
+  contents: write
+
 env:
   TWEAK_NAME: "StatusBarCalendar"
   PACKAGE_ID: "com.wa1y.StatusBarCalendar"
@@ -21,7 +24,7 @@ jobs:
       - name: Install packaging tools
         run: |
           brew install ldid || true
-          which ldid; which xcrun; which ar; which tar; which gzip
+          which ldid; which xcrun; which ar; which tar; which gzip; which gh
 
       - name: Show toolchain
         run: |
@@ -143,7 +146,7 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           lipo -info "${TWEAK_NAME}Prefs"
 
-      # ---- 5. build the .deb (robust, with ERR trap) ----
+      # ---- 5. build the .deb ----
       - name: Package deb
         run: |
           set -euo pipefail
@@ -185,7 +188,7 @@ jobs:
           ar t "$PKG"
           echo "$PKG" > deb_name.txt
 
-      # ---- 6. verify ar members (robust: grep per-member) ----
+      # ---- 6. verify ar members ----
       - name: Verify deb structure
         run: |
           set -euo pipefail
@@ -195,8 +198,9 @@ jobs:
             grep -qx "$m" /tmp/members.txt || { echo "FATAL: missing member $m"; exit 1; }
           done
           echo "deb structure OK"
+          sha256sum "$PKG" || shasum -a 256 "$PKG"
 
-      # ---- 7. upload artifact (always, so deb is retrievable) ----
+      # ---- 7. upload artifact ----
       - name: Upload artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -206,3 +210,17 @@ jobs:
             *.deb
             deb_name.txt
             *.dylib
+
+      # ---- 8. publish deb as a GitHub Release asset (anonymous-downloadable) ----
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PKG=$(cat deb_name.txt)
+          TAG="v${VERSION}"
+          gh release create "$TAG" "$PKG" \
+            --title "StatusBarCalendar v${VERSION}" \
+            --notes "Tap the status bar time area to show a calendar popup. Settings toggle included. FAT arm64+arm64e." \
+            2>/dev/null || gh release upload "$TAG" "$PKG" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
