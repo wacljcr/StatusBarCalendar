@@ -61,6 +61,8 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib" | grep -q arm64e || { echo "FATAL: no arm64e slice"; exit 1; }
 
       # ---- 2. preference bundle: FAT arm64 + arm64e ----
+      # 注意：不链接 -framework Preferences（越狱私有框架，SDK 无）。
+      # 用 stub 声明 + -undefined dynamic_lookup，运行时由设备 Preferences.framework 解析。
       - name: Compile preference bundle (arm64 + arm64e)
         run: |
           set -euo pipefail
@@ -76,7 +78,7 @@ jobs:
               -Wno-arc-performSelector-leaks \
               -Wno-incompatible-pointer-types \
               -Wno-deprecated-declarations \
-              -framework Foundation -framework UIKit -framework Preferences \
+              -framework Foundation -framework UIKit \
               Sources/RootListController.m Sources/MinisDiagnostics.m \
               -o "${TWEAK_NAME}Prefs.${ARCH}" 2>err_p_${ARCH}.log; then
               echo "== pane $ARCH OK =="
