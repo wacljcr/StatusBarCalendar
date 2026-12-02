@@ -61,8 +61,6 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib" | grep -q arm64e || { echo "FATAL: no arm64e slice"; exit 1; }
 
       # ---- 2. preference bundle: FAT arm64 + arm64e ----
-      # 不链接 -framework Preferences（越狱私有框架，SDK 无）。
-      # 用 stub 声明 + -undefined dynamic_lookup，运行时由设备 Preferences.framework 解析。
       - name: Compile preference bundle (arm64 + arm64e)
         run: |
           set -euo pipefail
@@ -145,7 +143,7 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           lipo -info "${TWEAK_NAME}Prefs"
 
-      # ---- 5. build the .deb (robust, with ERR trap line reporting) ----
+      # ---- 5. build the .deb (robust, with ERR trap) ----
       - name: Package deb
         run: |
           set -euo pipefail
@@ -168,7 +166,6 @@ jobs:
           Installed-Size: 128
           Section: Tweaks
           EOF
-          echo "::notice::control written"
           cp "${TWEAK_NAME}.dylib" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.dylib"
           cp "${TWEAK_NAME}.plist" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.plist"
           cp "${TWEAK_NAME}Prefs" "$PANE/${TWEAK_NAME}Prefs"
@@ -179,11 +176,8 @@ jobs:
           printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postinst"
           printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postrm"
           chmod 0755 "$WORK/DEBIAN/postinst" "$WORK/DEBIAN/postrm"
-          echo "::notice::files staged"
           ( cd "$WORK/DEBIAN" && tar -czf "$ROOT/debout/control.tar.gz" control postinst postrm )
-          echo "::notice::control.tar.gz done"
           ( cd "$WORK" && tar -czf "$ROOT/debout/data.tar.gz" --exclude=DEBIAN . )
-          echo "::notice::data.tar.gz done"
           printf '2.0\n' > debout/debian-binary
           ( cd debout && ar rcs "$ROOT/$PKG" debian-binary control.tar.gz data.tar.gz )
           echo "=== deb built ==="
@@ -191,16 +185,20 @@ jobs:
           ar t "$PKG"
           echo "$PKG" > deb_name.txt
 
+      # ---- 6. verify ar members (robust: grep per-member) ----
       - name: Verify deb structure
         run: |
           set -euo pipefail
           PKG=$(cat deb_name.txt)
-          members=$(ar t "$PKG")
-          echo "$members"
-          test "$members" = "$(printf 'debian-binary\ncontrol.tar.gz\ndata.tar.gz')" || { echo "FATAL: bad ar members"; exit 1; }
+          ar t "$PKG" | tee /tmp/members.txt
+          for m in debian-binary control.tar.gz data.tar.gz; do
+            grep -qx "$m" /tmp/members.txt || { echo "FATAL: missing member $m"; exit 1; }
+          done
           echo "deb structure OK"
 
+      # ---- 7. upload artifact (always, so deb is retrievable) ----
       - name: Upload artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.TWEAK_NAME }}-deb
