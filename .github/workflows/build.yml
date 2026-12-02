@@ -61,7 +61,7 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib" | grep -q arm64e || { echo "FATAL: no arm64e slice"; exit 1; }
 
       # ---- 2. preference bundle: FAT arm64 + arm64e ----
-      # 注意：不链接 -framework Preferences（越狱私有框架，SDK 无）。
+      # 不链接 -framework Preferences（越狱私有框架，SDK 无）。
       # 用 stub 声明 + -undefined dynamic_lookup，运行时由设备 Preferences.framework 解析。
       - name: Compile preference bundle (arm64 + arm64e)
         run: |
@@ -145,15 +145,18 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           lipo -info "${TWEAK_NAME}Prefs"
 
-      # ---- 5. build the .deb ----
+      # ---- 5. build the .deb (robust, with ERR trap line reporting) ----
       - name: Package deb
         run: |
           set -euo pipefail
+          trap 'echo "::error::Package deb failed at line $LINENO"' ERR
           PKG="${PACKAGE_ID}_${VERSION}_iphoneos-arm64.deb"
+          ROOT=$(pwd)
           WORK=$(mktemp -d)
           mkdir -p "$WORK/DEBIAN" "$WORK/Library/MobileSubstrate/DynamicLibraries"
           PANE="$WORK/Library/PreferenceBundles/${TWEAK_NAME}Prefs.bundle"
           mkdir -p "$PANE" "$WORK/Library/PreferenceLoader/Preferences"
+          mkdir -p debout
           cat > "$WORK/DEBIAN/control" <<EOF
           Package: ${PACKAGE_ID}
           Name: ${TWEAK_NAME}
@@ -165,25 +168,24 @@ jobs:
           Installed-Size: 128
           Section: Tweaks
           EOF
-          sed -i '' 's/^          //' "$WORK/DEBIAN/control" || sed -i 's/^          //' "$WORK/DEBIAN/control"
+          echo "::notice::control written"
           cp "${TWEAK_NAME}.dylib" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.dylib"
           cp "${TWEAK_NAME}.plist" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.plist"
           cp "${TWEAK_NAME}Prefs" "$PANE/${TWEAK_NAME}Prefs"
           cp Resources/Root.plist "$PANE/Root.plist"
           cp Resources/Info.plist "$PANE/Info.plist"
-          cp Resources/icon*.png "$PANE/"
+          cp Resources/icon.png Resources/icon@2x.png Resources/icon@3x.png "$PANE/"
           cp Packaging/entry.plist "$WORK/Library/PreferenceLoader/Preferences/${TWEAK_NAME}Prefs.plist"
           printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postinst"
           printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postrm"
           chmod 0755 "$WORK/DEBIAN/postinst" "$WORK/DEBIAN/postrm"
-          mkdir -p ctl && cp "$WORK/DEBIAN/control" ctl/control && cp "$WORK/DEBIAN/postinst" ctl/postinst && cp "$WORK/DEBIAN/postrm" ctl/postrm
-          ( cd ctl && tar -czf ../control.tar.gz ./control ./postinst ./postrm )
-          ( cd "$WORK" && tar -czf ../data.tar.gz --exclude=DEBIAN . )
-          mkdir -p debout
+          echo "::notice::files staged"
+          ( cd "$WORK/DEBIAN" && tar -czf "$ROOT/debout/control.tar.gz" control postinst postrm )
+          echo "::notice::control.tar.gz done"
+          ( cd "$WORK" && tar -czf "$ROOT/debout/data.tar.gz" --exclude=DEBIAN . )
+          echo "::notice::data.tar.gz done"
           printf '2.0\n' > debout/debian-binary
-          cp control.tar.gz debout/
-          cp data.tar.gz debout/
-          ( cd debout && ar rcs "../$PKG" debian-binary control.tar.gz data.tar.gz )
+          ( cd debout && ar rcs "$ROOT/$PKG" debian-binary control.tar.gz data.tar.gz )
           echo "=== deb built ==="
           ls -la "$PKG"
           ar t "$PKG"
