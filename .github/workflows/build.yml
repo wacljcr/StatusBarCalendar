@@ -35,8 +35,10 @@ jobs:
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           for ARCH in arm64 arm64e; do
             echo "== compiling tweak $ARCH =="
-            xcrun -sdk iphoneos clang \
-              -arch $ARCH -isysroot "$SDK" -fobjc-arc \
+            if xcrun -sdk iphoneos clang \
+              -arch $ARCH \
+              -target $ARCH-apple-ios${MIN_IOS} \
+              -isysroot "$SDK" -fobjc-arc \
               -miphoneos-version-min=$MIN_IOS \
               -I. -ISources \
               -dynamiclib -Wl,-undefined,dynamic_lookup \
@@ -45,7 +47,13 @@ jobs:
               -Wno-deprecated-declarations \
               -framework UIKit -framework Foundation \
               Sources/Tweak.m Sources/MinisDiagnostics.m \
-              -o "${TWEAK_NAME}.${ARCH}.dylib"
+              -o "${TWEAK_NAME}.${ARCH}.dylib" 2>err_${ARCH}.log; then
+              echo "== $ARCH OK =="
+            else
+              echo "::error::${ARCH} compile failed:"
+              sed 's/^/::error::/' err_${ARCH}.log | tail -40
+              exit 1
+            fi
           done
           lipo -create "${TWEAK_NAME}.arm64.dylib" "${TWEAK_NAME}.arm64e.dylib" -output "${TWEAK_NAME}.dylib"
           echo "=== FAT check (MUST list arm64 AND arm64e) ==="
@@ -58,8 +66,10 @@ jobs:
           set -euo pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           for ARCH in arm64 arm64e; do
-            xcrun -sdk iphoneos clang \
-              -arch $ARCH -isysroot "$SDK" -fobjc-arc \
+            if xcrun -sdk iphoneos clang \
+              -arch $ARCH \
+              -target $ARCH-apple-ios${MIN_IOS} \
+              -isysroot "$SDK" -fobjc-arc \
               -miphoneos-version-min=$MIN_IOS \
               -I. -ISources \
               -dynamiclib -Wl,-undefined,dynamic_lookup \
@@ -68,7 +78,13 @@ jobs:
               -Wno-deprecated-declarations \
               -framework Foundation -framework UIKit -framework Preferences \
               Sources/RootListController.m Sources/MinisDiagnostics.m \
-              -o "${TWEAK_NAME}Prefs.${ARCH}"
+              -o "${TWEAK_NAME}Prefs.${ARCH}" 2>err_p_${ARCH}.log; then
+              echo "== pane $ARCH OK =="
+            else
+              echo "::error::pane ${ARCH} compile failed:"
+              sed 's/^/::error::/' err_p_${ARCH}.log | tail -40
+              exit 1
+            fi
           done
           lipo -create "${TWEAK_NAME}Prefs.arm64" "${TWEAK_NAME}Prefs.arm64e" -output "${TWEAK_NAME}Prefs"
           lipo -info "${TWEAK_NAME}Prefs"
