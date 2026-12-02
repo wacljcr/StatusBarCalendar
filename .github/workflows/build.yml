@@ -1,0 +1,190 @@
+name: Build StatusBarCalendar (arm64 + arm64e)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+env:
+  TWEAK_NAME: "StatusBarCalendar"
+  PACKAGE_ID: "com.wa1y.StatusBarCalendar"
+  VERSION: "1.0.0"
+  MIN_IOS: "15.0"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install packaging tools
+        run: |
+          brew install ldid || true
+          which ldid; which xcrun; which ar; which tar; which gzip
+
+      - name: Show toolchain
+        run: |
+          xcrun --sdk iphoneos clang --version
+          echo "SDK: $(xcrun --sdk iphoneos --show-sdk-path)"
+
+      # ---- 1. tweak dylib: FAT arm64 + arm64e ----
+      - name: Compile tweak (arm64 + arm64e)
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          for ARCH in arm64 arm64e; do
+            echo "== compiling tweak $ARCH =="
+            xcrun -sdk iphoneos clang \
+              -arch $ARCH -isysroot "$SDK" -fobjc-arc \
+              -miphoneos-version-min=$MIN_IOS \
+              -I. -ISources \
+              -dynamiclib -Wl,-undefined,dynamic_lookup \
+              -Wno-arc-performSelector-leaks \
+              -Wno-incompatible-pointer-types \
+              -Wno-deprecated-declarations \
+              -framework UIKit -framework Foundation \
+              Sources/Tweak.m Sources/MinisDiagnostics.m \
+              -o "${TWEAK_NAME}.${ARCH}.dylib"
+          done
+          lipo -create "${TWEAK_NAME}.arm64.dylib" "${TWEAK_NAME}.arm64e.dylib" -output "${TWEAK_NAME}.dylib"
+          echo "=== FAT check (MUST list arm64 AND arm64e) ==="
+          lipo -info "${TWEAK_NAME}.dylib"
+          lipo -info "${TWEAK_NAME}.dylib" | grep -q arm64e || { echo "FATAL: no arm64e slice"; exit 1; }
+
+      # ---- 2. preference bundle: FAT arm64 + arm64e ----
+      - name: Compile preference bundle (arm64 + arm64e)
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          for ARCH in arm64 arm64e; do
+            xcrun -sdk iphoneos clang \
+              -arch $ARCH -isysroot "$SDK" -fobjc-arc \
+              -miphoneos-version-min=$MIN_IOS \
+              -I. -ISources \
+              -dynamiclib -Wl,-undefined,dynamic_lookup \
+              -Wno-arc-performSelector-leaks \
+              -Wno-incompatible-pointer-types \
+              -Wno-deprecated-declarations \
+              -framework Foundation -framework UIKit -framework Preferences \
+              Sources/RootListController.m Sources/MinisDiagnostics.m \
+              -o "${TWEAK_NAME}Prefs.${ARCH}"
+          done
+          lipo -create "${TWEAK_NAME}Prefs.arm64" "${TWEAK_NAME}Prefs.arm64e" -output "${TWEAK_NAME}Prefs"
+          lipo -info "${TWEAK_NAME}Prefs"
+          lipo -info "${TWEAK_NAME}Prefs" | grep -q arm64e || { echo "FATAL: pane has no arm64e slice"; exit 1; }
+
+      # ---- 3. generate + verify pane icons ----
+      - name: Generate pane icons
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zlib, struct
+          def png(path,size):
+              W=H=size; m=size/29.0
+              def px(x,y):
+                  bx0,by0,bx1,by1=4*m,6*m,25*m,25*m; hdr=12*m
+                  if not (bx0<=x<bx1 and by0<=y<by1):
+                      for cx in (9*m,20*m):
+                          if (cx-x)**2+(4.5*m-y)**2<(1.6*m)**2: return (90,110,140,255)
+                      return (0,0,0,0)
+                  if y<hdr: return (52,120,246,255)
+                  for cx in (9*m,20*m):
+                      if abs(x-cx)<0.7*m and 4.5*m<=y<7*m: return (90,110,140,255)
+                  gx=(x-bx0)/(bx1-bx0); gy=(y-hdr)/(by1-hdr)
+                  col=int(gx*5); row=int(gy*3)
+                  fx=(gx*5)-col-0.5; fy=(gy*3)-row-0.5
+                  if col<5 and row<3 and fx*fx+fy*fy<0.12:
+                      return (30,60,120,255) if (col==2 and row==1) else (150,160,180,255)
+                  return (255,255,255,255)
+              raw=b''.join(b'\x00'+b''.join(bytes(px(x,y)) for x in range(W)) for y in range(H))
+              def ck(t,d):
+                  c=t+d; return struct.pack('>I',len(d))+c+struct.pack('>I',zlib.crc32(c)&0xffffffff)
+              data=b'\x89PNG\r\n\x1a\n'+ck(b'IHDR',struct.pack('>IIBBBBB',W,H,8,6,0,0,0))+ck(b'IDAT',zlib.compress(raw,9))+ck(b'IEND',b'')
+              open(path,'wb').write(data)
+          png('Resources/icon.png',29); png('Resources/icon@2x.png',58); png('Resources/icon@3x.png',87)
+          PY
+      - name: Verify pane icons
+        run: |
+          set -euo pipefail
+          for f in icon.png icon@2x.png icon@3x.png; do
+            test -f "Resources/$f" || { echo "FATAL: missing Resources/$f"; exit 1; }
+            sips -g pixelWidth -g pixelHeight "Resources/$f"
+          done
+
+      # ---- 4. sign each slice, then re-merge ----
+      - name: Sign binaries (ldid)
+        run: |
+          set -euo pipefail
+          for ARCH in arm64 arm64e; do
+            ldid -S "${TWEAK_NAME}.${ARCH}.dylib"
+            ldid -S "${TWEAK_NAME}Prefs.${ARCH}"
+          done
+          lipo -create "${TWEAK_NAME}.arm64.dylib" "${TWEAK_NAME}.arm64e.dylib" -output "${TWEAK_NAME}.dylib"
+          lipo -create "${TWEAK_NAME}Prefs.arm64" "${TWEAK_NAME}Prefs.arm64e" -output "${TWEAK_NAME}Prefs"
+          ldid -S "${TWEAK_NAME}.dylib"
+          ldid -S "${TWEAK_NAME}Prefs"
+          lipo -info "${TWEAK_NAME}.dylib"
+          lipo -info "${TWEAK_NAME}Prefs"
+
+      # ---- 5. build the .deb ----
+      - name: Package deb
+        run: |
+          set -euo pipefail
+          PKG="${PACKAGE_ID}_${VERSION}_iphoneos-arm64.deb"
+          WORK=$(mktemp -d)
+          mkdir -p "$WORK/DEBIAN" "$WORK/Library/MobileSubstrate/DynamicLibraries"
+          PANE="$WORK/Library/PreferenceBundles/${TWEAK_NAME}Prefs.bundle"
+          mkdir -p "$PANE" "$WORK/Library/PreferenceLoader/Preferences"
+          cat > "$WORK/DEBIAN/control" <<EOF
+          Package: ${PACKAGE_ID}
+          Name: ${TWEAK_NAME}
+          Version: ${VERSION}
+          Architecture: iphoneos-arm64
+          Depends: mobilesubstrate, preferenceloader
+          Maintainer: Built by GitHub Actions
+          Description: Tap the status bar time area to show a calendar popup.
+          Installed-Size: 128
+          Section: Tweaks
+          EOF
+          sed -i '' 's/^          //' "$WORK/DEBIAN/control" || sed -i 's/^          //' "$WORK/DEBIAN/control"
+          cp "${TWEAK_NAME}.dylib" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.dylib"
+          cp "${TWEAK_NAME}.plist" "$WORK/Library/MobileSubstrate/DynamicLibraries/${TWEAK_NAME}.plist"
+          cp "${TWEAK_NAME}Prefs" "$PANE/${TWEAK_NAME}Prefs"
+          cp Resources/Root.plist "$PANE/Root.plist"
+          cp Resources/Info.plist "$PANE/Info.plist"
+          cp Resources/icon*.png "$PANE/"
+          cp Packaging/entry.plist "$WORK/Library/PreferenceLoader/Preferences/${TWEAK_NAME}Prefs.plist"
+          printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postinst"
+          printf '#!/bin/sh\nexit 0\n' > "$WORK/DEBIAN/postrm"
+          chmod 0755 "$WORK/DEBIAN/postinst" "$WORK/DEBIAN/postrm"
+          mkdir -p ctl && cp "$WORK/DEBIAN/control" ctl/control && cp "$WORK/DEBIAN/postinst" ctl/postinst && cp "$WORK/DEBIAN/postrm" ctl/postrm
+          ( cd ctl && tar -czf ../control.tar.gz ./control ./postinst ./postrm )
+          ( cd "$WORK" && tar -czf ../data.tar.gz --exclude=DEBIAN . )
+          mkdir -p debout
+          printf '2.0\n' > debout/debian-binary
+          cp control.tar.gz debout/
+          cp data.tar.gz debout/
+          ( cd debout && ar rcs "../$PKG" debian-binary control.tar.gz data.tar.gz )
+          echo "=== deb built ==="
+          ls -la "$PKG"
+          ar t "$PKG"
+          echo "$PKG" > deb_name.txt
+
+      - name: Verify deb structure
+        run: |
+          set -euo pipefail
+          PKG=$(cat deb_name.txt)
+          members=$(ar t "$PKG")
+          echo "$members"
+          test "$members" = "$(printf 'debian-binary\ncontrol.tar.gz\ndata.tar.gz')" || { echo "FATAL: bad ar members"; exit 1; }
+          echo "deb structure OK"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.TWEAK_NAME }}-deb
+          path: |
+            *.deb
+            deb_name.txt
+            *.dylib
