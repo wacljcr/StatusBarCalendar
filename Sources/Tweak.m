@@ -3,12 +3,14 @@
 // 构建管线为纯 clang（无 logos.pl），故用运行时 method swizzling。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
+#import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 #import "MinisDiagnostics.h"
 
-#define PREF_DOMAIN @"com.wa1y.StatusBarCalendar"
-#define PREF_KEY_ENABLED @"enabled"
-#define PREF_NOTIF @"com.wa1y.StatusBarCalendar/changed"
+// 宏值为 C 字符串（不含 @），调用处用 @PREF_X 或 CFSTR(PREF_X) 生成 NSString/CFString
+#define PREF_DOMAIN "com.wa1y.StatusBarCalendar"
+#define PREF_KEY_ENABLED "enabled"
+#define PREF_NOTIF "com.wa1y.StatusBarCalendar/changed"
 
 // ---------------- 日历浮层视图 ----------------
 @interface SCalOverlayView : UIView <UIGestureRecognizerDelegate>
