@@ -7,6 +7,9 @@
 #import <objc/runtime.h>
 #import "MinisDiagnostics.h"
 
+// 现代 SDK 头文件不再声明 Darwin 通知中心入口，手动声明（跨进程监听偏好变化必需）
+extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
+
 // 宏值为 C 字符串（不含 @），调用处用 @PREF_X 或 CFSTR(PREF_X) 生成 NSString/CFString
 #define PREF_DOMAIN "com.wa1y.StatusBarCalendar"
 #define PREF_KEY_ENABLED "enabled"
