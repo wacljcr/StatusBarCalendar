@@ -1,0 +1,23 @@
+name: Repro compile error
+on:
+  workflow_dispatch:
+jobs:
+  repro:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile tweak arm64 only
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun -sdk iphoneos clang \
+            -arch arm64 -isysroot "$SDK" -fobjc-arc \
+            -miphoneos-version-min=15.0 \
+            -I. -ISources \
+            -dynamiclib -Wl,-undefined,dynamic_lookup \
+            -Wno-arc-performSelector-leaks \
+            -Wno-incompatible-pointer-types \
+            -Wno-deprecated-declarations \
+            -framework UIKit -framework Foundation \
+            Sources/Tweak.m Sources/MinisDiagnostics.m \
+            -o /tmp/out.dylib 2>&1 | head -60
+          echo "=== clang exit above ==="
