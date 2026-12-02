@@ -22,9 +22,11 @@ jobs:
             Sources/Tweak.m Sources/MinisDiagnostics.m \
             -o /tmp/out.dylib > compile_out.txt 2>&1
           echo "clang_exit=$?" >> compile_out.txt
-          wc -l compile_out.txt
-      - name: Upload compile output
-        uses: actions/upload-artifact@v4
-        with:
-          name: compile-out
-          path: compile_out.txt
+      - name: Commit compile output to repo
+        run: |
+          set -euo pipefail
+          git config user.name "wacljcr"
+          git config user.email "yzdmm2023@gmail.com"
+          git add compile_out.txt
+          git commit -m "compile output [ci skip]"
+          git push origin main
