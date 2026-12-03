@@ -40,10 +40,10 @@ jobs:
             grep -E 'error:' "$PWD/build.log" | head -25 | sed 's/^/::error::/' || true
             exit 1
           fi
-          DYLIB=$(ls .theos/obj/debug/StatusBarCalendar.dylib .theos/obj/StatusBarCalendar.dylib 2>/dev/null | head -1)
-          PANE_BIN=$(ls .theos/obj/debug/StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs .theos/obj/StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs 2>/dev/null | head -1)
-          test -f "$DYLIB" || { echo '::error::dylib missing'; exit 1; }
-          test -f "$PANE_BIN" || { echo '::error::pane missing'; exit 1; }
+          DYLIB=$(find .theos -name 'StatusBarCalendar.dylib' -type f 2>/dev/null | head -1)
+          PANE_BIN=$(find .theos -path '*StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs' -type f 2>/dev/null | head -1)
+          test -n "$DYLIB" && test -f "$DYLIB" || { echo '::error::dylib not found in .theos'; find .theos -name '*.dylib' 2>/dev/null; exit 1; }
+          test -n "$PANE_BIN" && test -f "$PANE_BIN" || { echo '::error::pane not found in .theos'; find .theos -name 'StatusBarCalendarPrefs' 2>/dev/null; exit 1; }
           echo "DYLIB=$DYLIB" >> "$GITHUB_ENV"
           echo "PANE_BIN=$PANE_BIN" >> "$GITHUB_ENV"
           lipo -info "$DYLIB"; lipo -info "$PANE_BIN"
@@ -68,7 +68,7 @@ jobs:
           PY
           for f in icon.png icon@2x.png icon@3x.png; do test -s "$BUNDLE/$f" || { echo "::error::missing $f"; exit 1; }; done
 
-      - name: Sign slices and reassemble (each thin, then fat)
+      - name: Sign slices and reassemble
         run: |
           set -euo pipefail
           for BIN in "$DYLIB" "$PANE_BIN"; do
