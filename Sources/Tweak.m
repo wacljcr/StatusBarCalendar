@@ -17,6 +17,10 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
 #define PREF_KEY_ENABLED "enabled"
 #define PREF_NOTIF "com.wa1y.StatusBarCalendar/changed"
 
+// 前向声明 + 全局浮层窗口（去重）。声明提前，供 SCalOverlayView.dismiss 使用。
+@class SCalWindow;
+static SCalWindow *scCurrentWin = nil;
+
 // ---------------- 日历浮层视图 ----------------
 @interface SCalOverlayView : UIView <UIGestureRecognizerDelegate>
 - (instancetype)initWithCenterPoint:(CGPoint)pt;
@@ -187,7 +191,6 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
 
 // ---------------- 偏好 ----------------
 static BOOL scEnabled = YES;
-static SCalWindow *scCurrentWin = nil;   // 当前浮层窗口（去重）
 
 static void scLoadPrefs(void) {
     NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:@PREF_DOMAIN];
