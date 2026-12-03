@@ -23,9 +23,7 @@
 @interface StatusBarCalendarRootListController : PSListController
 @end
 
-@implementation StatusBarCalendarRootListController {
-    // 注意：Objective-C 不允许在 @implementation 块内声明 ivar（用 @interface 或关联对象）
-}
+@implementation StatusBarCalendarRootListController
 
 // 关键：返回空，绝不触发 PSListController 的 specifier 加载逻辑
 - (NSArray *)specifiers {
@@ -43,7 +41,7 @@
     table.delegate = self;
     [self.view addSubview:table];
 
-    // 开关
+    // 开关（导航栏右上角）
     UISwitch *sw = [[UISwitch alloc] init];
     sw.on = [[[NSUserDefaults alloc] initWithSuiteName:PREF_DOMAIN] boolForKey:@"enabled"];
     [sw addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
