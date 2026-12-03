@@ -4,12 +4,10 @@
 <dict>
 	<key>Filter</key>
 	<dict>
-		<!-- roothide/ellekit 不支持 Executables/AnyApplication（实测不注入，导致 dylib 装了但从不加载）。
-		     改用 Bundles=com.apple.UIKit：所有 App（含 SpringBoard）都加载 UIKit，等价全局注入。
-		     com.apple.Preferences 由 Tweak.m 的 scInit 在代码层跳过（避开设置进程看门狗）。 -->
+		<!-- StatusBarCalendar 只需要桌面状态栏：限定注入 SpringBoard，避免全局 UIKit 注入到 Settings/第三方 App。 -->
 		<key>Bundles</key>
 		<array>
-			<string>com.apple.UIKit</string>
+			<string>com.apple.springboard</string>
 		</array>
 	</dict>
 </dict>
