@@ -31,26 +31,34 @@ jobs:
           ln -sf "$THEOS/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/iPhoneOS14.0.sdk"
           test -f "$THEOS/sdks/iPhoneOS14.5.sdk/System/Library/PrivateFrameworks/Preferences.framework/Preferences.tbd"
 
-      - name: Build with Theos (surface errors as annotations)
+      - name: Build with Theos (surface errors)
         run: |
           set -o pipefail
           export THEOS="$HOME/theos"
           make clean || true
           if ! make 2>&1 | tee "$PWD/build.log"; then
-            grep -nE 'error:|fatal error|undefined symbol|No such file' "$PWD/build.log" | head -40 || true
-            grep -E 'error:' "$PWD/build.log" | head -25 | sed 's/^/::error::/' || true
+            echo '=== BUILD FAILED ==='
+            grep -nE 'error:|Undefined symbols|referenced from|duplicate symbol|ld: |No such file' "$PWD/build.log" | head -40 || true
+            grep -E 'error:|Undefined symbols|referenced from|duplicate symbol' "$PWD/build.log" | head -25 | sed 's/^/::error::/' || true
             exit 1
           fi
           DYLIB=$(find .theos -name 'StatusBarCalendar.dylib' -type f 2>/dev/null | head -1)
           PANE_BIN=$(find .theos -path '*StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs' -type f 2>/dev/null | head -1)
-          test -n "$DYLIB" && test -f "$DYLIB" || { echo '::error::dylib not found in .theos'; find .theos -name '*.dylib' 2>/dev/null; exit 1; }
-          test -n "$PANE_BIN" && test -f "$PANE_BIN" || { echo '::error::pane not found in .theos'; find .theos -name 'StatusBarCalendarPrefs' 2>/dev/null; exit 1; }
+          test -n "$DYLIB" && test -f "$DYLIB" || { echo '::error::dylib not found'; exit 1; }
+          test -n "$PANE_BIN" && test -f "$PANE_BIN" || { echo '::error::pane not found'; exit 1; }
           echo "DYLIB=$DYLIB" >> "$GITHUB_ENV"
           echo "PANE_BIN=$PANE_BIN" >> "$GITHUB_ENV"
           lipo -info "$DYLIB"; lipo -info "$PANE_BIN"
           lipo -info "$DYLIB" | grep -q arm64e
           lipo -info "$PANE_BIN" | grep -q arm64e
           otool -L "$PANE_BIN" | grep -q 'Preferences.framework/Preferences'
+
+      - name: Upload build log (always, for debugging)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
 
       - name: Generate pane icons
         run: |
@@ -125,6 +133,7 @@ jobs:
           pack iphoneos-arm64e
 
       - name: Upload debs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: StatusBarCalendar-debs
