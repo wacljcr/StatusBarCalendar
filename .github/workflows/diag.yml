@@ -1,0 +1,9 @@
+name: diag (ubuntu sanity)
+on:
+  workflow_dispatch:
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - name: sanity
+        run: echo "ubuntu-latest OK" && uname -a && echo "runner can start"
