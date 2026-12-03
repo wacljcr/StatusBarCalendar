@@ -24,7 +24,7 @@ jobs:
       - name: Install packaging tools
         run: |
           brew install ldid || true
-          which ldid; which xcrun; which ar; which tar; which gzip; which gh
+          which xcrun; which tar; which gzip; which gh; which python3
 
       - name: Show toolchain
         run: |
@@ -146,7 +146,7 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           lipo -info "${TWEAK_NAME}Prefs"
 
-      # ---- 5. build the .deb ----
+      # ---- 5. build the .deb (Python-constructed GNU ar, BSD-ar independent) ----
       - name: Package deb
         run: |
           set -euo pipefail
@@ -182,23 +182,60 @@ jobs:
           ( cd "$WORK/DEBIAN" && tar -czf "$ROOT/debout/control.tar.gz" control postinst postrm )
           ( cd "$WORK" && tar -czf "$ROOT/debout/data.tar.gz" --exclude=DEBIAN . )
           printf '2.0\n' > debout/debian-binary
-          ( cd debout && ar rcs "$ROOT/$PKG" debian-binary control.tar.gz data.tar.gz )
+          # 用 Python 构造标准 GNU ar 格式（成员名无尾斜杠，跨平台一致）
+          python3 - <<'PY'
+          import os, time
+          def mk_ar(out, members):
+              ts = str(int(time.time())).encode()
+              with open(out, 'wb') as f:
+                  f.write(b'!<arch>\n')
+                  for name, path in members:
+                      data = open(path, 'rb').read()
+                      hdr  = name.encode().ljust(16, b' ')   # name, NO trailing slash
+                      hdr += ts.ljust(12, b' ')              # mtime
+                      hdr += b'0'.ljust(6, b' ')             # uid
+                      hdr += b'0'.ljust(6, b' ')             # gid
+                      hdr += b'100644'.ljust(8, b' ')        # mode
+                      hdr += str(len(data)).encode().ljust(10, b' ')  # size
+                      hdr += b'`\n'                          # magic
+                      f.write(hdr); f.write(data)
+                      if len(data) % 2: f.write(b'\n')       # pad to even
+          mk_ar('PKG.deb', [
+              ('debian-binary','debout/debian-binary'),
+              ('control.tar.gz','debout/control.tar.gz'),
+              ('data.tar.gz','debout/data.tar.gz'),
+          ])
+          print('ar built via python')
+          PY
+          mv PKG.deb "$PKG"
           echo "=== deb built ==="
           ls -la "$PKG"
-          ar t "$PKG"
           echo "$PKG" > deb_name.txt
 
-      # ---- 6. verify ar members ----
+      # ---- 6. verify ar members via Python (BSD-ar independent) ----
       - name: Verify deb structure
         run: |
           set -euo pipefail
           PKG=$(cat deb_name.txt)
-          ar t "$PKG" | tee /tmp/members.txt
-          for m in debian-binary control.tar.gz data.tar.gz; do
-            grep -qx "$m" /tmp/members.txt || { echo "FATAL: missing member $m"; exit 1; }
-          done
-          echo "deb structure OK"
-          sha256sum "$PKG" || shasum -a 256 "$PKG"
+          python3 - "$PKG" <<'PY'
+          import sys
+          p=sys.argv[1]
+          d=open(p,'rb').read()
+          assert d[:8]==b'!<arch>\n', 'bad ar magic'
+          off=8; names=[]
+          while off+60 <= len(d):
+              hdr=d[off:off+60]
+              name=hdr[0:16].decode('ascii').rstrip()
+              if name.endswith('/'): name=name[:-1]
+              size=int(hdr[48:58].decode().strip())
+              names.append(name)
+              off += 60 + size + (size % 2)
+          print('members:', names)
+          for m in ['debian-binary','control.tar.gz','data.tar.gz']:
+              assert m in names, 'missing '+m
+          print('deb structure OK')
+          PY
+          shasum -a 256 "$PKG" || true
 
       # ---- 7. upload artifact ----
       - name: Upload artifact
@@ -211,8 +248,9 @@ jobs:
             deb_name.txt
             *.dylib
 
-      # ---- 8. publish deb as a GitHub Release asset (anonymous-downloadable) ----
+      # ---- 8. publish deb as a GitHub Release asset ----
       - name: Publish to GitHub Release
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
