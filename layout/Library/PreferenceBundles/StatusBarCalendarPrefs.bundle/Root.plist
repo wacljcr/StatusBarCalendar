@@ -12,7 +12,7 @@
 			<key>label</key>
 			<string>功能</string>
 			<key>footerText</key>
-			<string>启用后，点击主屏幕状态栏左侧时间区域弹出日历浮层（月份切换 / 今天 / 深色模式适配）。</string>
+			<string>启用后点击状态栏左侧时间可弹出日历，含农历与特别日子倒计时。</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -24,7 +24,115 @@
 			<key>key</key>
 			<string>enabled</string>
 			<key>label</key>
-			<string>启用日历浮层</string>
+			<string>启用功能</string>
+			<key>PostNotification</key>
+			<string>com.wa1y.StatusBarCalendar/changed</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>特别日子 1</string>
+			<key>footerText</key>
+			<string>日期填 2027-02-14，名称填 情人节。日历里该天会高亮标注，底部显示倒计时。</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSListCell</string>
+			<key>label</key>
+			<string>日期</string>
+			<key>placeholder</key>
+			<string>2027-02-14</string>
+			<key>defaults</key>
+			<string>com.wa1y.StatusBarCalendar</string>
+			<key>key</key>
+			<string>specialDate1</string>
+			<key>PostNotification</key>
+			<string>com.wa1y.StatusBarCalendar/changed</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSListCell</string>
+			<key>label</key>
+			<string>名称</string>
+			<key>placeholder</key>
+			<string>情人节</string>
+			<key>defaults</key>
+			<string>com.wa1y.StatusBarCalendar</string>
+			<key>key</key>
+			<string>specialName1</string>
+			<key>PostNotification</key>
+			<string>com.wa1y.StatusBarCalendar/changed</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>特别日子 2</string>
+			<key>footerText</key>
+			<string>留空则不显示。可配置最多 3 个特别日子。</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSListCell</string>
+			<key>label</key>
+			<string>日期</string>
+			<key>placeholder</key>
+			<string>2027-06-01</string>
+			<key>defaults</key>
+			<string>com.wa1y.StatusBarCalendar</string>
+			<key>key</key>
+			<string>specialDate2</string>
+			<key>PostNotification</key>
+			<string>com.wa1y.StatusBarCalendar/changed</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSListCell</string>
+			<key>label</key>
+			<string>名称</string>
+			<key>placeholder</key>
+			<string>儿童节</string>
+			<key>defaults</key>
+			<string>com.wa1y.StatusBarCalendar</string>
+			<key>key</key>
+			<string>specialName2</string>
+			<key>PostNotification</key>
+			<string>com.wa1y.StatusBarCalendar/changed</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>特别日子 3</string>
+			<key>footerText</key>
+			<string>留空则不显示。倒计时取最近的一个特别日子。</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSListCell</string>
+			<key>label</key>
+			<string>日期</string>
+			<key>placeholder</key>
+			<string>2027-09-01</string>
+			<key>defaults</key>
+			<string>com.wa1y.StatusBarCalendar</string>
+			<key>key</key>
+			<string>specialDate3</string>
+			<key>PostNotification</key>
+			<string>com.wa1y.StatusBarCalendar/changed</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSListCell</string>
+			<key>label</key>
+			<string>名称</string>
+			<key>placeholder</key>
+			<string>教师节</string>
+			<key>defaults</key>
+			<string>com.wa1y.StatusBarCalendar</string>
+			<key>key</key>
+			<string>specialName3</string>
 			<key>PostNotification</key>
 			<string>com.wa1y.StatusBarCalendar/changed</string>
 		</dict>
