@@ -1,18 +1,14 @@
-// StatusBarCalendar 设置面板 — v1.0.4
-// 完全照 wacljcr/FloatingURL 的 FUSettingsController.m 结构（已在你设备上验证可用）：
+// StatusBarCalendar 设置面板 — 面板标准结构（照 wacljcr/FloatingURL 验证可用结构）
+// 关键四点（偏离会崩）：
 //   1) import 真实 <Preferences/Preferences.h>，直接继承 PSListController
 //   2) - (id)specifiers：仅当 _specifiers 为空时 loadSpecifiersFromPlistName:@"Root"，返回 id
 //   3) viewDidLoad 只调 [super viewDidLoad]（不自建 table、不返回空 specifiers）
 //   4) Makefile 显式链接 Preferences.framework（chained fixups 下 dynamic_lookup 会被 dyld 拒载）
-//
-// v1.0.0-1.0.3 失败根因（均因偏离上述结构）：
-//   v1.0.0 ivar 偏移错位（stub 父类）；v1.0.1 loadSpecifiers 返回 nil（未显式链接 Preferences）
-//   v1.0.2 自建 PSSpecifier（unrecognized selector）；v1.0.3 空 specifiers + 自建 table（越界崩溃）
 #import <Preferences/Preferences.h>
 #import "MinisDiagnostics.h"
 
 #define TWEAK_NAME    @"StatusBarCalendar"
-#define TWEAK_VERSION @"1.0.4"
+#define TWEAK_VERSION @"1.0.6"
 
 @interface StatusBarCalendarRootListController : PSListController
 @end
