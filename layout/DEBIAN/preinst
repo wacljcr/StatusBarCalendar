@@ -1,9 +1,6 @@
-#!/bin/bash
-# 卸载旧版本时，清理旧注入路径残留（Library/MobileSubstrate/DynamicLibraries）
-# —— v1.0.0-1.0.3 装在那里的 StatusBarCalendar.dylib 若残留，ellekit 不会加载它，
-#    但会造成「同一包两个 dylib」的混乱。
-JBROOT="/var/jb"
-for d in "$JBROOT/Library/MobileSubstrate/DynamicLibraries" "/Library/MobileSubstrate/DynamicLibraries"; do
+#!/bin/sh
+# Remove legacy v1.0.0-v1.0.3 MobileSubstrate-path leftovers before unpacking into TweakInject.
+for d in /var/jb/Library/MobileSubstrate/DynamicLibraries /Library/MobileSubstrate/DynamicLibraries; do
     [ -d "$d" ] || continue
     rm -f "$d/StatusBarCalendar.dylib" "$d/StatusBarCalendar.plist" 2>/dev/null || true
 done
