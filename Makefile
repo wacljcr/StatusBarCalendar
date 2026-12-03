@@ -10,11 +10,12 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = StatusBarCalendar
 StatusBarCalendar_FILES = Sources/Tweak.m Sources/MinisDiagnostics.m
 StatusBarCalendar_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -w
-# CoreFoundation 必需：Tweak.m/MinisDiagnostics.m 用 CFNotificationCenterGetDarwinCenter（Foundation 不传递导出）
+# CoreFoundation：CFNotificationCenterGetDarwinCenter（跨进程偏好变化通知）
 StatusBarCalendar_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore CoreFoundation
+# 该符号在 14.5 tbd 非普通导出，允许链接期 undefined，运行时由 dyld 从真机 CoreFoundation 解析
+StatusBarCalendar_OTHER_LDFLAGS = -Wl,-U,_CFNotificationCenterGetDarwinCenter
 
 # ===== 设置面板 PreferenceBundle =====
-# 显式链接 Preferences（chained fixups 下 dynamic_lookup 会被 dyld 拒载）
 StatusBarCalendarPrefs_PRIVATE_FRAMEWORKS = Preferences
 StatusBarCalendarPrefs_LDFLAGS = -F$(TARGET_PRIVATE_FRAMEWORK_PATH)
 
