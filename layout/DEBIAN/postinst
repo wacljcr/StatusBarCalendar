@@ -1,0 +1,4 @@
+#!/bin/bash
+# 安装后 respring，让 ellekit 重新扫描注入目录并加载 dylib 进 SpringBoard
+/usr/bin/killall -9 SpringBoard 2>/dev/null || true
+exit 0
