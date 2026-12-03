@@ -1,6 +1,7 @@
-// MyTweak — 点击状态栏时间区域弹出日历浮层
-// v1.0.5：修复日期网格与标题重叠（旧版 dayButtons 第一行 y=4 被标题遮住导致"显示不全"）；
-//         浮层贴左上角；日期格显示农历；长按日期可加备注标注特别日子（存本地）。
+// StatusBarCalendar — 点击状态栏时间区域弹出日历浮层
+// v1.0.6：长按备注改自绘输入面板（SpringBoard 的 UIWindow 无 rootViewController，
+//         presentViewController 弹不出来 → 自己画输入 UI 加到 window）；农历初一显示农历月名；
+//         阳历/农历间距加大；日历行数自适应（不留大片空白）。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -15,17 +16,36 @@ static SCalWindow *scCurrentWin = nil;
 
 // ============ 农历 / 备注 辅助 ============
 
-static NSString *scLunarDayText(NSDate *date) {
+static NSCalendar *scChineseCalendar(void) {
     static NSCalendar *cn = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ cn = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierChinese]; });
-    NSDateComponents *c = [cn components:NSCalendarUnitDay fromDate:date];
+    return cn;
+}
+
+static NSString *scLunarMonthName(NSDate *date) {
+    NSDateComponents *c = [scChineseCalendar() components:NSCalendarUnitMonth fromDate:date];
+    NSInteger m = c.month;
+    NSArray *arr = @[@"正月",@"二月",@"三月",@"四月",@"五月",@"六月",
+                     @"七月",@"八月",@"九月",@"十月",@"冬月",@"腊月"];
+    if (m >= 1 && m <= 12) return arr[m - 1];
+    return @"";
+}
+
+static NSString *scLunarDayText(NSDate *date) {
+    NSDateComponents *c = [scChineseCalendar() components:NSCalendarUnitDay fromDate:date];
     NSInteger d = c.day;
     NSArray *arr = @[@"初一",@"初二",@"初三",@"初四",@"初五",@"初六",@"初七",@"初八",@"初九",@"初十",
                      @"十一",@"十二",@"十三",@"十四",@"十五",@"十六",@"十七",@"十八",@"十九",@"二十",
                      @"廿一",@"廿二",@"廿三",@"廿四",@"廿五",@"廿六",@"廿七",@"廿八",@"廿九",@"三十"];
     if (d >= 1 && d <= 30) return arr[d - 1];
     return @"";
+}
+
+static NSString *scLunarCellText(NSDate *date) {
+    NSDateComponents *c = [scChineseCalendar() components:NSCalendarUnitDay fromDate:date];
+    if (c.day == 1) return scLunarMonthName(date);
+    return scLunarDayText(date);
 }
 
 static NSString *scNoteKey(NSDate *date) {
@@ -44,7 +64,6 @@ static void scSaveNote(NSDate *date, NSString *text) {
     [d synchronize];
 }
 
-// ============ 日历浮层视图 ============
 @interface SCalOverlayView : UIView <UIGestureRecognizerDelegate>
 - (instancetype)initWithCenterPoint:(CGPoint)pt;
 @end
@@ -130,15 +149,15 @@ static void scSaveNote(NSDate *date, NSString *text) {
             l.text = wks[i];
             l.font = [UIFont systemFontOfSize:12];
             l.textAlignment = NSTextAlignmentCenter;
-            l.frame = CGRectMake(i * colW, 44, colW, 18);
+            l.frame = CGRectMake(i * colW, 46, colW, 18);
             l.textColor = [UIColor secondaryLabelColor];
             [self addSubview:l];
         }
 
-        CGFloat gridTop = 68, rowH = 52;
+        CGFloat gridTop = 70, rowH = 56;
         for (int i = 0; i < 42; i++) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-            b.titleLabel.font = [UIFont systemFontOfSize:15];
+            b.titleLabel.font = [UIFont systemFontOfSize:16];
             b.frame = CGRectMake((i % 7) * colW, gridTop + (i / 7) * rowH, colW, rowH);
             [self addSubview:b];
             [self.dayButtons addObject:b];
@@ -147,8 +166,7 @@ static void scSaveNote(NSDate *date, NSString *text) {
             lunar.font = [UIFont systemFontOfSize:9];
             lunar.textAlignment = NSTextAlignmentCenter;
             lunar.textColor = [UIColor tertiaryLabelColor];
-            lunar.frame = CGRectMake(0, 28, colW, 16);
-            lunar.tag = 99;
+            lunar.frame = CGRectMake(0, 30, colW, 16);
             [b addSubview:lunar];
             [self.lunarLabels addObject:lunar];
         }
@@ -156,17 +174,12 @@ static void scSaveNote(NSDate *date, NSString *text) {
         UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc]
             initWithTarget:self action:@selector(longPressDay:)];
         lp.delegate = (id<UIGestureRecognizerDelegate>)self;
+        lp.minimumPressDuration = 0.4;
         [self addGestureRecognizer:lp];
 
         [self refreshForDate:self.displayMonth];
     }
     return self;
-}
-
-- (NSDateComponents *)dateComponentsForDay:(NSInteger)day {
-    NSDateComponents *d = [NSDateComponents new];
-    d.day = day;
-    return d;
 }
 
 - (void)refreshForDate:(NSDate *)date {
@@ -198,20 +211,20 @@ static void scSaveNote(NSDate *date, NSString *text) {
             BOOL isToday = (tc.year == mc.year && tc.month == mc.month && tc.day == dayNum);
             NSDate *cellDate = [self dateForGridIndex:i];
             NSString *note = cellDate ? scNoteForDate(cellDate) : nil;
-            NSString *lunarText = cellDate ? scLunarDayText(cellDate) : @"";
+            NSString *lunarText = cellDate ? scLunarCellText(cellDate) : @"";
 
             if (isToday) {
                 b.backgroundColor = [UIColor systemBlueColor];
                 [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-                b.titleLabel.font = [UIFont boldSystemFontOfSize:15];
-                lunar.textColor = [UIColor colorWithWhite:1 alpha:0.85];
-                b.layer.cornerRadius = 10;
+                b.titleLabel.font = [UIFont boldSystemFontOfSize:16];
+                lunar.textColor = [UIColor colorWithWhite:1 alpha:0.9];
+                b.layer.cornerRadius = 12;
             } else {
                 b.backgroundColor = [UIColor clearColor];
                 [b setTitleColor:[UIColor labelColor] forState:UIControlStateNormal];
-                b.titleLabel.font = [UIFont systemFontOfSize:15];
+                b.titleLabel.font = [UIFont systemFontOfSize:16];
                 lunar.textColor = [UIColor tertiaryLabelColor];
-                b.layer.cornerRadius = 10;
+                b.layer.cornerRadius = 12;
             }
             if (note.length) {
                 NSString *shortNote = note.length > 3 ? [note substringToIndex:3] : note;
@@ -244,28 +257,109 @@ static void scSaveNote(NSDate *date, NSString *text) {
     [self refreshForDate:self.displayMonth];
 }
 
+- (void)showNoteEditorForDate:(NSDate *)date {
+    UIWindow *w = self.ownerWindow ?: self.window;
+    if (!w) return;
+
+    NSString *exist = scNoteForDate(date);
+    BOOL dark = (UITraitCollection.currentTraitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    UIColor *bg = dark ? [UIColor colorWithRed:0.16 green:0.16 blue:0.18 alpha:1] : [UIColor whiteColor];
+    UIColor *panelBg = dark ? [UIColor colorWithRed:0.22 green:0.22 blue:0.25 alpha:1] : [UIColor colorWithRed:0.95 green:0.95 blue:0.96 alpha:1];
+
+    UIView *mask = [[UIView alloc] initWithFrame:w.bounds];
+    mask.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
+    mask.tag = 777;
+
+    UIView *panel = [[UIView alloc] init];
+    panel.backgroundColor = bg;
+    panel.layer.cornerRadius = 14;
+
+    UILabel *title = [UILabel new];
+    title.text = @"标注这一天";
+    title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+
+    UITextField *tf = [UITextField new];
+    tf.text = exist;
+    tf.placeholder = @"输入备注（如：生日 / 纪念日）";
+    tf.font = [UIFont systemFontOfSize:15];
+    tf.backgroundColor = panelBg;
+    tf.layer.cornerRadius = 8;
+    tf.leftView = [[UIView alloc] initWithFrame:CGRectMake(0,0,10,1)];
+    tf.leftViewMode = UITextFieldViewModeAlways;
+
+    UIButton *cancel = [UIButton buttonWithType:UIButtonTypeSystem];
+    [cancel setTitle:@"取消" forState:UIControlStateNormal];
+
+    UIButton *save = [UIButton buttonWithType:UIButtonTypeSystem];
+    [save setTitle:@"保存" forState:UIControlStateNormal];
+    save.titleLabel.font = [UIFont boldSystemFontOfSize:15];
+
+    [mask addSubview:panel];
+    [panel addSubview:title];
+    [panel addSubview:tf];
+    [panel addSubview:cancel];
+    [panel addSubview:save];
+
+    [w addSubview:mask];
+    mask.translatesAutoresizingMaskIntoConstraints = NO;
+    panel.translatesAutoresizingMaskIntoConstraints = NO;
+    title.translatesAutoresizingMaskIntoConstraints = NO;
+    tf.translatesAutoresizingMaskIntoConstraints = NO;
+    cancel.translatesAutoresizingMaskIntoConstraints = NO;
+    save.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [mask.topAnchor constraintEqualToAnchor:w.topAnchor],
+        [mask.leadingAnchor constraintEqualToAnchor:w.leadingAnchor],
+        [mask.trailingAnchor constraintEqualToAnchor:w.trailingAnchor],
+        [mask.bottomAnchor constraintEqualToAnchor:w.bottomAnchor],
+        [panel.centerXAnchor constraintEqualToAnchor:mask.centerXAnchor],
+        [panel.centerYAnchor constraintEqualToAnchor:mask.centerYAnchor],
+        [panel.widthAnchor constraintEqualToConstant:300],
+        [panel.heightAnchor constraintEqualToConstant:150],
+        [title.topAnchor constraintEqualToAnchor:panel.topAnchor constant:16],
+        [title.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],
+        [tf.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:12],
+        [tf.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],
+        [tf.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
+        [tf.heightAnchor constraintEqualToConstant:38],
+        [cancel.topAnchor constraintEqualToAnchor:tf.bottomAnchor constant:14],
+        [cancel.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:16],
+        [save.topAnchor constraintEqualToAnchor:tf.bottomAnchor constant:14],
+        [save.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-16],
+    ]];
+
+    objc_setAssociatedObject(save, "tf", tf, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(save, "date", date, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(save, "mask", mask, OBJC_ASSOCIATION_RETAIN);
+    [save addTarget:self action:@selector(saveNoteEdit:) forControlEvents:UIControlEventTouchUpInside];
+    objc_setAssociatedObject(cancel, "mask", mask, OBJC_ASSOCIATION_RETAIN);
+}
+
+- (void)saveNoteEdit:(UIButton *)sender {
+    UITextField *tf = objc_getAssociatedObject(sender, "tf");
+    NSDate *date = objc_getAssociatedObject(sender, "date");
+    UIView *mask = objc_getAssociatedObject(sender, "mask");
+    scSaveNote(date, tf.text);
+    [mask removeFromSuperview];
+    [self refreshForDate:self.displayMonth];
+}
+- (void)cancelNoteEdit:(UIButton *)sender {
+    UIView *mask = objc_getAssociatedObject(sender, "mask");
+    [mask removeFromSuperview];
+}
+
 - (void)longPressDay:(UILongPressGestureRecognizer *)g {
     if (g.state != UIGestureRecognizerStateBegan) return;
     CGPoint loc = [g locationInView:self];
-    NSInteger col = (NSInteger)(loc.x / (self.bounds.size.width / 7.0));
-    NSInteger row = (NSInteger)((loc.y - 68) / 52);
+    CGFloat colW = self.bounds.size.width / 7.0;
+    NSInteger col = (NSInteger)(loc.x / colW);
+    NSInteger row = (NSInteger)((loc.y - 70) / 56);
     if (row < 0 || row > 5 || col < 0 || col > 6) return;
     NSInteger idx = row * 7 + col;
     if (idx < 0 || idx >= 42) return;
     NSDate *date = [self dateForGridIndex:idx];
     if (!date) return;
-
-    NSString *exist = scNoteForDate(date);
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"标注这一天"
-        message:@"给这天加个备注（留空清除）" preferredStyle:UIAlertControllerStyleAlert];
-    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.text = exist; }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        scSaveNote(date, alert.textFields.firstObject.text);
-        [self refreshForDate:self.displayMonth];
-    }]];
-    UIWindow *w = self.ownerWindow ?: self.window;
-    [w.rootViewController presentViewController:alert animated:YES completion:nil];
+    [self showNoteEditorForDate:date];
 }
 
 - (void)dismiss {
@@ -281,15 +375,24 @@ static void scSaveNote(NSDate *date, NSString *text) {
     }
     return YES;
 }
+// ===== 动态行数：按当月实际需要的行数返回高度 =====
+- (CGFloat)heightForCurrentMonth {
+    NSCalendar *cal = [self cal];
+    NSDateComponents *first = [cal components:NSCalendarUnitWeekday fromDate:self.displayMonth];
+    NSInteger firstIdx = first.weekday - 1;
+    NSRange days = [cal rangeOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitMonth forDate:self.displayMonth];
+    NSInteger rows = (firstIdx + days.length + 6) / 7;
+    if (rows < 5) rows = 5;
+    if (rows > 6) rows = 6;
+    return 70 + rows * 56 + 6;
+}
 @end
 
-// ---------------- 浮层容器窗口 ----------------
 @interface SCalWindow : UIWindow
 @end
 @implementation SCalWindow
 @end
 
-// ---------------- 偏好 ----------------
 static BOOL scEnabled = YES;
 
 static void scLoadPrefs(void) {
@@ -298,7 +401,6 @@ static void scLoadPrefs(void) {
     else scEnabled = YES;
 }
 
-// ---------------- 弹出日历（贴左上角）----------------
 static void scShowCalendarAtPoint(CGPoint pt) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (scCurrentWin) return;
@@ -324,7 +426,7 @@ static void scShowCalendarAtPoint(CGPoint pt) {
             [ov.topAnchor constraintEqualToAnchor:win.topAnchor constant:54],
             [ov.leadingAnchor constraintEqualToAnchor:win.leadingAnchor constant:8],
             [ov.widthAnchor constraintEqualToConstant:340],
-            [ov.heightAnchor constraintEqualToConstant:400],
+            [ov.heightAnchor constraintEqualToConstant:[ov heightForCurrentMonth]],
         ]];
 
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
@@ -337,7 +439,7 @@ static void scShowCalendarAtPoint(CGPoint pt) {
         win.alpha = 0;
         [win makeKeyAndVisible];
         [UIView animateWithDuration:0.18 animations:^{ win.alpha = 1; }];
-        [MinisDiagnostics log:@"calendar shown"];
+        [MinisDiagnostics log:@"calendar shown, h=%f", ov.bounds.size.height];
     });
 }
 
@@ -405,6 +507,6 @@ __attribute__((constructor)) static void scInit(void) {
             orig_sendEvent = (void (*)(id, SEL, UIEvent *))method_getImplementation(m);
             method_setImplementation(m, (IMP)sc_sendEvent);
         }
-        [MinisDiagnostics log:@"MyTweak loaded, enabled=%d", scEnabled];
+        [MinisDiagnostics log:@"StatusBarCalendar loaded, enabled=%d", scEnabled];
     }
 }
