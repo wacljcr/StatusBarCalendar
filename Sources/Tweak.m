@@ -1,5 +1,5 @@
 // StatusBarCalendar — 点击状态栏时间区域弹出日历浮层
-// v1.0.3 增强：状态栏触摸可能不经过 UIWindow sendEvent:（iOS 16 状态栏为系统层），
+// v1.0.4：状态栏触摸可能不经过 UIWindow sendEvent:（iOS 16 状态栏为系统层），
 // 故同时 hook UIApplication sendEvent:（SpringBoard 所有触摸必经），双保险。
 // 浮层去重（防 UIApplication/UIWindow 同一触摸触发两次）。
 // 构建管线为纯 clang（无 logos.pl），故用运行时 method swizzling。
@@ -9,13 +9,9 @@
 #import <objc/runtime.h>
 #import "MinisDiagnostics.h"
 
-// 现代 SDK 头文件不再声明 Darwin 通知中心入口，手动声明（跨进程监听偏好变化必需）
-extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
-
-// 宏值为 C 字符串（不含 @），调用处用 @PREF_X 或 CFSTR(PREF_X) 生成 NSString/CFString
+// 宏值为 C 字符串（不含 @），调用处用 @PREF_X 生成 NSString
 #define PREF_DOMAIN "com.wa1y.StatusBarCalendar"
 #define PREF_KEY_ENABLED "enabled"
-#define PREF_NOTIF "com.wa1y.StatusBarCalendar/changed"
 
 // 前向声明 + 全局浮层窗口（去重）。声明提前，供 SCalOverlayView.dismiss 使用。
 @class SCalWindow;
@@ -199,13 +195,6 @@ static void scLoadPrefs(void) {
     } else {
         scEnabled = YES;
     }
-    [MinisDiagnostics log:@"prefs loaded, enabled=%d", scEnabled];
-}
-
-// ---------------- 偏好变化通知 ----------------
-static void scPrefsChanged(CFNotificationCenterRef center, void *observer,
-                           CFStringRef name, const void *object, CFDictionaryRef userInfo) {
-    scLoadPrefs();
 }
 
 // ---------------- 弹出日历 ----------------
@@ -263,6 +252,7 @@ static BOOL scIsTimeAreaTap(CGPoint loc, UIWindow *win) {
 static void (*orig_app_sendEvent)(id, SEL, UIEvent *);
 
 static void sc_app_sendEvent(id self, SEL _cmd, UIEvent *event) {
+    scLoadPrefs();   // 每次事件现读偏好（避开跨进程通知/CF 链接依赖）
     @try {
         if (scEnabled && !scCurrentWin && event.type == UIEventTypeTouches) {
             UITouch *t = [event allTouches].anyObject;
@@ -286,6 +276,7 @@ static void sc_app_sendEvent(id self, SEL _cmd, UIEvent *event) {
 static void (*orig_sendEvent)(id, SEL, UIEvent *);
 
 static void sc_sendEvent(id self, SEL _cmd, UIEvent *event) {
+    scLoadPrefs();   // 每次事件现读偏好
     @try {
         if (scEnabled && !scCurrentWin && event.type == UIEventTypeTouches) {
             UITouch *t = [event allTouches].anyObject;
@@ -323,10 +314,6 @@ __attribute__((constructor)) static void scInit(void) {
             orig_sendEvent = (void (*)(id, SEL, UIEvent *))method_getImplementation(m);
             method_setImplementation(m, (IMP)sc_sendEvent);
         }
-
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinCenter(), NULL,
-            scPrefsChanged, CFSTR(PREF_NOTIF), NULL,
-            CFNotificationSuspensionBehaviorDeliverImmediately);
         [MinisDiagnostics log:@"StatusBarCalendar loaded, enabled=%d", scEnabled];
     }
 }
