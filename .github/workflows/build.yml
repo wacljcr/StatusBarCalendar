@@ -10,12 +10,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    # macos-14 label 当前对该仓库不可用（GitHub 秒取消而非排队）。
+    # macos-latest 已验证可正常调度（见 #44-53）。FloatingURL 同样用 macos-14 能跑是更早时段。
+    runs-on: macos-latest
     env:
       HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
-      TWEAK_NAME: StatusBarCalendar
-      PACKAGE_ID: com.wa1y.StatusBarCalendar
-      VERSION: 1.0.4
     steps:
       - uses: actions/checkout@v4
 
@@ -153,5 +152,5 @@ jobs:
           set -euo pipefail
           gh release create "v${VERSION}" packages/*.deb \
             --title "StatusBarCalendar v${VERSION}" \
-            --notes 'Theos build using the verified FloatingURL PreferenceBundle layout. Includes FAT arm64+arm64e binaries; arm64 rootless and arm64e roothide packages. Install manually and respring.' \
+            --notes 'Theos build using the verified FloatingURL PreferenceBundle layout. FAT arm64+arm64e; arm64 rootless and arm64e roothide packages. Install manually and respring.' \
             || gh release upload "v${VERSION}" packages/*.deb --clobber
