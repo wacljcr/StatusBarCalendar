@@ -8,7 +8,7 @@
 #import "MinisDiagnostics.h"
 
 #define TWEAK_NAME    @"StatusBarCalendar"
-#define TWEAK_VERSION @"1.0.6"
+#define TWEAK_VERSION @"1.0.7"
 
 @interface StatusBarCalendarRootListController : PSListController
 @end
