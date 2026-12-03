@@ -33,6 +33,7 @@ jobs:
 
       - name: Build with Theos (surface errors as annotations)
         run: |
+          set -o pipefail
           export THEOS="$HOME/theos"
           make clean || true
           if ! make 2>&1 | tee "$PWD/build.log"; then
