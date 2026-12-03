@@ -4,9 +4,12 @@
 <dict>
 	<key>Filter</key>
 	<dict>
-		<key>Executables</key>
+		<!-- roothide/ellekit 不支持 Executables/AnyApplication（实测不注入，导致 dylib 装了但从不加载）。
+		     改用 Bundles=com.apple.UIKit：所有 App（含 SpringBoard）都加载 UIKit，等价全局注入。
+		     com.apple.Preferences 由 Tweak.m 的 scInit 在代码层跳过（避开设置进程看门狗）。 -->
+		<key>Bundles</key>
 		<array>
-			<string>SpringBoard</string>
+			<string>com.apple.UIKit</string>
 		</array>
 	</dict>
 </dict>
