@@ -1,0 +1,9 @@
+Package: com.wa1y.StatusBarCalendar
+Name: StatusBarCalendar
+Version: 1.0.4
+Architecture: iphoneos-arm64
+Depends: mobilesubstrate, preferenceloader
+Maintainer: Built by GitHub Actions
+Description: Tap the status bar time area to show a calendar popup.
+Installed-Size: 128
+Section: Tweaks
