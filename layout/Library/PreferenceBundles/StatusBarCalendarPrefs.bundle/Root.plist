@@ -38,7 +38,7 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSListCell</string>
+			<string>PSEditTextCell</string>
 			<key>label</key>
 			<string>日期</string>
 			<key>placeholder</key>
@@ -52,7 +52,7 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSListCell</string>
+			<string>PSEditTextCell</string>
 			<key>label</key>
 			<string>名称</string>
 			<key>placeholder</key>
@@ -74,7 +74,7 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSListCell</string>
+			<string>PSEditTextCell</string>
 			<key>label</key>
 			<string>日期</string>
 			<key>placeholder</key>
@@ -88,7 +88,7 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSListCell</string>
+			<string>PSEditTextCell</string>
 			<key>label</key>
 			<string>名称</string>
 			<key>placeholder</key>
@@ -110,7 +110,7 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSListCell</string>
+			<string>PSEditTextCell</string>
 			<key>label</key>
 			<string>日期</string>
 			<key>placeholder</key>
@@ -124,7 +124,7 @@
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSListCell</string>
+			<string>PSEditTextCell</string>
 			<key>label</key>
 			<string>名称</string>
 			<key>placeholder</key>
