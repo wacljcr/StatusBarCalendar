@@ -11,7 +11,7 @@ permissions:
 env:
   TWEAK_NAME: "StatusBarCalendar"
   PACKAGE_ID: "com.wa1y.StatusBarCalendar"
-  VERSION: "1.0.0"
+  VERSION: "1.0.1"
   MIN_IOS: "15.0"
 
 jobs:
@@ -31,7 +31,6 @@ jobs:
           xcrun --sdk iphoneos clang --version
           echo "SDK: $(xcrun --sdk iphoneos --show-sdk-path)"
 
-      # ---- 1. tweak dylib: FAT arm64 + arm64e ----
       - name: Compile tweak (arm64 + arm64e)
         run: |
           set -euo pipefail
@@ -63,7 +62,6 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           lipo -info "${TWEAK_NAME}.dylib" | grep -q arm64e || { echo "FATAL: no arm64e slice"; exit 1; }
 
-      # ---- 2. preference bundle: FAT arm64 + arm64e ----
       - name: Compile preference bundle (arm64 + arm64e)
         run: |
           set -euo pipefail
@@ -93,7 +91,6 @@ jobs:
           lipo -info "${TWEAK_NAME}Prefs"
           lipo -info "${TWEAK_NAME}Prefs" | grep -q arm64e || { echo "FATAL: pane has no arm64e slice"; exit 1; }
 
-      # ---- 3. generate + verify pane icons ----
       - name: Generate pane icons
         run: |
           set -euo pipefail
@@ -131,7 +128,6 @@ jobs:
             sips -g pixelWidth -g pixelHeight "Resources/$f"
           done
 
-      # ---- 4. sign each slice, then re-merge ----
       - name: Sign binaries (ldid)
         run: |
           set -euo pipefail
@@ -146,7 +142,6 @@ jobs:
           lipo -info "${TWEAK_NAME}.dylib"
           lipo -info "${TWEAK_NAME}Prefs"
 
-      # ---- 5. build the .deb (Python-constructed GNU ar, BSD-ar independent) ----
       - name: Package deb
         run: |
           set -euo pipefail
@@ -182,7 +177,6 @@ jobs:
           ( cd "$WORK/DEBIAN" && tar -czf "$ROOT/debout/control.tar.gz" control postinst postrm )
           ( cd "$WORK" && tar -czf "$ROOT/debout/data.tar.gz" --exclude=DEBIAN . )
           printf '2.0\n' > debout/debian-binary
-          # 用 Python 构造标准 GNU ar 格式（成员名无尾斜杠，跨平台一致）
           python3 - <<'PY'
           import os, time
           def mk_ar(out, members):
@@ -191,15 +185,15 @@ jobs:
                   f.write(b'!<arch>\n')
                   for name, path in members:
                       data = open(path, 'rb').read()
-                      hdr  = name.encode().ljust(16, b' ')   # name, NO trailing slash
-                      hdr += ts.ljust(12, b' ')              # mtime
-                      hdr += b'0'.ljust(6, b' ')             # uid
-                      hdr += b'0'.ljust(6, b' ')             # gid
-                      hdr += b'100644'.ljust(8, b' ')        # mode
-                      hdr += str(len(data)).encode().ljust(10, b' ')  # size
-                      hdr += b'`\n'                          # magic
+                      hdr  = name.encode().ljust(16, b' ')
+                      hdr += ts.ljust(12, b' ')
+                      hdr += b'0'.ljust(6, b' ')
+                      hdr += b'0'.ljust(6, b' ')
+                      hdr += b'100644'.ljust(8, b' ')
+                      hdr += str(len(data)).encode().ljust(10, b' ')
+                      hdr += b'`\n'
                       f.write(hdr); f.write(data)
-                      if len(data) % 2: f.write(b'\n')       # pad to even
+                      if len(data) % 2: f.write(b'\n')
           mk_ar('PKG.deb', [
               ('debian-binary','debout/debian-binary'),
               ('control.tar.gz','debout/control.tar.gz'),
@@ -212,7 +206,6 @@ jobs:
           ls -la "$PKG"
           echo "$PKG" > deb_name.txt
 
-      # ---- 6. verify ar members via Python (BSD-ar independent) ----
       - name: Verify deb structure
         run: |
           set -euo pipefail
@@ -237,7 +230,6 @@ jobs:
           PY
           shasum -a 256 "$PKG" || true
 
-      # ---- 7. upload artifact ----
       - name: Upload artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -248,7 +240,6 @@ jobs:
             deb_name.txt
             *.dylib
 
-      # ---- 8. publish deb as a GitHub Release asset ----
       - name: Publish to GitHub Release
         if: always()
         env:
