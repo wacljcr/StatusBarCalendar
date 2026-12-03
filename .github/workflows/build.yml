@@ -1,4 +1,4 @@
-name: Build StatusBarCalendar v1.0.4 (Theos, arm64 + arm64e)
+name: Build StatusBarCalendar (Theos, arm64 + arm64e)
 
 on:
   workflow_dispatch:
@@ -10,11 +10,7 @@ permissions:
 
 jobs:
   build:
-    # macos-14 label 当前对该仓库不可用（GitHub 秒取消而非排队）。
-    # macos-latest 已验证可正常调度（见 #44-53）。FloatingURL 同样用 macos-14 能跑是更早时段。
     runs-on: macos-latest
-    env:
-      HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -35,28 +31,27 @@ jobs:
           ln -sf "$THEOS/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/iPhoneOS14.0.sdk"
           test -f "$THEOS/sdks/iPhoneOS14.5.sdk/System/Library/PrivateFrameworks/Preferences.framework/Preferences.tbd"
 
-      - name: Build with Theos
+      - name: Build with Theos (surface errors as annotations)
         run: |
-          set -euo pipefail
           export THEOS="$HOME/theos"
           make clean || true
-          make
+          if ! make 2>&1 | tee "$PWD/build.log"; then
+            grep -nE 'error:|fatal error|undefined symbol|No such file' "$PWD/build.log" | head -40 || true
+            grep -E 'error:' "$PWD/build.log" | head -25 | sed 's/^/::error::/' || true
+            exit 1
+          fi
           DYLIB=$(ls .theos/obj/debug/StatusBarCalendar.dylib .theos/obj/StatusBarCalendar.dylib 2>/dev/null | head -1)
           PANE_BIN=$(ls .theos/obj/debug/StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs .theos/obj/StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs 2>/dev/null | head -1)
-          test -n "$DYLIB" && test -f "$DYLIB" || { echo 'FATAL: tweak dylib missing'; exit 1; }
-          test -n "$PANE_BIN" && test -f "$PANE_BIN" || { echo 'FATAL: PreferenceBundle executable missing'; exit 1; }
+          test -f "$DYLIB" || { echo '::error::dylib missing'; exit 1; }
+          test -f "$PANE_BIN" || { echo '::error::pane missing'; exit 1; }
           echo "DYLIB=$DYLIB" >> "$GITHUB_ENV"
           echo "PANE_BIN=$PANE_BIN" >> "$GITHUB_ENV"
-          echo '=== FAT slices ==='
-          lipo -info "$DYLIB"
-          lipo -info "$PANE_BIN"
+          lipo -info "$DYLIB"; lipo -info "$PANE_BIN"
           lipo -info "$DYLIB" | grep -q arm64e
           lipo -info "$PANE_BIN" | grep -q arm64e
-          echo '=== PreferenceBundle linked frameworks ==='
-          otool -L "$PANE_BIN"
           otool -L "$PANE_BIN" | grep -q 'Preferences.framework/Preferences'
 
-      - name: Generate 29/58/87 px pane icons
+      - name: Generate pane icons
         run: |
           set -euo pipefail
           BUNDLE='layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle'
@@ -68,27 +63,23 @@ jobs:
               def chunk(t,d):
                   c=t+d
                   return struct.pack('>I',len(d))+c+struct.pack('>I',zlib.crc32(c)&0xffffffff)
-              png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
-              open(path,'wb').write(png)
+              open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
           for name,size in [('icon.png',29),('icon@2x.png',58),('icon@3x.png',87)]: make(os.path.join(root,name),size)
           PY
-          test -f "$BUNDLE/icon.png" && test -f "$BUNDLE/icon@2x.png" && test -f "$BUNDLE/icon@3x.png"
-          sips -g pixelWidth -g pixelHeight "$BUNDLE/icon.png" "$BUNDLE/icon@2x.png" "$BUNDLE/icon@3x.png"
+          for f in icon.png icon@2x.png icon@3x.png; do test -s "$BUNDLE/$f" || { echo "::error::missing $f"; exit 1; }; done
 
-      - name: Sign each architecture slice and reassemble
+      - name: Sign slices and reassemble (each thin, then fat)
         run: |
           set -euo pipefail
           for BIN in "$DYLIB" "$PANE_BIN"; do
-            BASE="$BIN.fat"
             for ARCH in arm64 arm64e; do
               lipo -thin "$ARCH" "$BIN" -output "$BIN.$ARCH"
               ldid -S "$BIN.$ARCH"
             done
-            lipo -create "$BIN.arm64" "$BIN.arm64e" -output "$BASE"
-            mv "$BASE" "$BIN"
+            lipo -create "$BIN.arm64" "$BIN.arm64e" -output "$BIN.fat"
+            mv "$BIN.fat" "$BIN"
             lipo -info "$BIN" | grep -q arm64e
           done
-          echo '=== First-responder selector check (must be zero) ==='
           COUNT=$(strings "$DYLIB" | grep -Eic 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
           echo "forbidden selector count=$COUNT"
           test "$COUNT" -eq 0
@@ -97,43 +88,36 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p packages
+          PKGID=$(grep '^Package:' control | awk '{print $2}')
+          VER=$(grep '^Version:' control | awk '{print $2}')
           pack() {
-            ARCH="$1"
-            STAGE="stage_$ARCH"
-            rm -rf "$STAGE"
+            ARCH="$1"; STAGE="stage_$ARCH"; rm -rf "$STAGE"
             mkdir -p "$STAGE/DEBIAN" "$STAGE/var/jb/usr/lib/TweakInject"
-            mkdir -p "$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle"
-            mkdir -p "$STAGE/var/jb/Library/PreferenceLoader/Preferences"
-
+            PANE="$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle"
+            mkdir -p "$STAGE/var/jb/Library/PreferenceLoader/Preferences" "$PANE"
             cp "$DYLIB" "$STAGE/var/jb/usr/lib/TweakInject/StatusBarCalendar.dylib"
             cp StatusBarCalendar.plist "$STAGE/var/jb/usr/lib/TweakInject/StatusBarCalendar.plist"
-            PANE="$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle"
             cp -R layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/. "$PANE/"
             cp "$PANE_BIN" "$PANE/StatusBarCalendarPrefs"
             cp layout/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist "$STAGE/var/jb/Library/PreferenceLoader/Preferences/"
-
             cp control "$STAGE/DEBIAN/control"
             sed -i '' "s/^Architecture:.*/Architecture: $ARCH/" "$STAGE/DEBIAN/control"
             cp layout/DEBIAN/preinst "$STAGE/DEBIAN/preinst"
-            if [ -f layout/DEBIAN/postinst ]; then cp layout/DEBIAN/postinst "$STAGE/DEBIAN/postinst"; else printf '#!/bin/sh\nexit 0\n' > "$STAGE/DEBIAN/postinst"; fi
-            if [ -f layout/DEBIAN/postrm ]; then cp layout/DEBIAN/postrm "$STAGE/DEBIAN/postrm"; else printf '#!/bin/sh\nexit 0\n' > "$STAGE/DEBIAN/postrm"; fi
+            cp layout/DEBIAN/postinst "$STAGE/DEBIAN/postinst"
+            printf '#!/bin/sh\nexit 0\n' > "$STAGE/DEBIAN/postrm"
             chmod 0755 "$STAGE/DEBIAN/preinst" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
-
-            plutil -lint "$PANE/Info.plist" "$PANE/Root.plist" "$STAGE/var/jb/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist"
+            plutil -lint "$PANE/Info.plist" "$PANE/Root.plist" >/dev/null
             PRINCIPAL=$(plutil -extract NSPrincipalClass raw "$PANE/Info.plist")
             DETAIL=$(plutil -extract entry.detail raw "$STAGE/var/jb/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist")
             test "$PRINCIPAL" = "$DETAIL"
-            for ICON in icon.png icon@2x.png icon@3x.png; do test -s "$PANE/$ICON"; done
             test -f "$PANE/StatusBarCalendarPrefs"
             otool -L "$PANE/StatusBarCalendarPrefs" | grep -q 'Preferences.framework/Preferences'
-
-            OUT="packages/${PACKAGE_ID}_${VERSION}_${ARCH}.deb"
+            OUT="packages/${PKGID}_${VER}_${ARCH}.deb"
             dpkg-deb --root-owner-group -Zgzip -z9 -b "$STAGE" "$OUT"
-            echo "=== ar members: $OUT ==="
             MEMBERS=$(ar -t "$OUT" | tr '\n' ' ')
             echo "$MEMBERS"
             test "$MEMBERS" = 'debian-binary control.tar.gz data.tar.gz '
-            dpkg-deb --contents "$OUT" | grep -E 'TweakInject/StatusBarCalendar|PreferenceBundles/StatusBarCalendarPrefs.bundle|PreferenceLoader/Preferences/StatusBarCalendarEntry'
+            dpkg-deb --contents "$OUT" | grep -E 'TweakInject/StatusBarCalendar|StatusBarCalendarPrefs.bundle|StatusBarCalendarEntry' | head
             shasum -a 256 "$OUT"
           }
           pack iphoneos-arm64
@@ -142,7 +126,7 @@ jobs:
       - name: Upload debs
         uses: actions/upload-artifact@v4
         with:
-          name: StatusBarCalendar-v1.0.4-debs
+          name: StatusBarCalendar-debs
           path: packages/*.deb
 
       - name: Publish GitHub release
@@ -150,7 +134,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "v${VERSION}" packages/*.deb \
-            --title "StatusBarCalendar v${VERSION}" \
-            --notes 'Theos build using the verified FloatingURL PreferenceBundle layout. FAT arm64+arm64e; arm64 rootless and arm64e roothide packages. Install manually and respring.' \
-            || gh release upload "v${VERSION}" packages/*.deb --clobber
+          PKGID=$(grep '^Package:' control | awk '{print $2}')
+          VER=$(grep '^Version:' control | awk '{print $2}')
+          gh release create "v${VER}" packages/*.deb \
+            --title "StatusBarCalendar v${VER}" \
+            --notes 'Theos build (FloatingURL layout). FAT arm64+arm64e; arm64 rootless + arm64e roothide. Install manually, then respring.' \
+            || gh release upload "v${VER}" packages/*.deb --clobber
