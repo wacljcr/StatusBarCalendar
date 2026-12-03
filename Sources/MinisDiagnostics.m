@@ -74,9 +74,9 @@ static NSLock *sLock = nil;
 
 + (NSString *)collectReportForTweak:(NSString *)tweakName version:(NSString *)version {
     UIDevice *dev = [UIDevice currentDevice];
-    // roothide/ellekit：dylib 实际装在 usr/lib/TweakInject；面板 bundle 在 Library/PreferenceBundles
+    // roothide/ellekit：dylib 实际装在 usr/lib/TweakInject；面板 bundle 在 /var/jb/Library/PreferenceBundles
     NSString *dylib = [NSString stringWithFormat:@"/var/jb/usr/lib/TweakInject/%@.dylib", tweakName];
-    NSString *pane = [NSString stringWithFormat:@"/Library/PreferenceBundles/%@Prefs.bundle/%@Prefs", tweakName, tweakName];
+    NSString *pane = [NSString stringWithFormat:@"/var/jb/Library/PreferenceBundles/%@Prefs.bundle/%@Prefs", tweakName, tweakName];
 
     NSMutableString *r = [NSMutableString string];
     [r appendFormat:@"=== Minis tweak diagnostics ===\n"];
