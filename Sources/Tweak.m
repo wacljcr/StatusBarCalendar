@@ -1,5 +1,7 @@
 // StatusBarCalendar — 点击状态栏时间区域弹出日历浮层
-// Hook 点：UIWindow sendEvent:（纯触摸分发，不碰 FirstResponder 红线）
+// v1.0.3 增强：状态栏触摸可能不经过 UIWindow sendEvent:（iOS 16 状态栏为系统层），
+// 故同时 hook UIApplication sendEvent:（SpringBoard 所有触摸必经），双保险。
+// 浮层去重（防 UIApplication/UIWindow 同一触摸触发两次）。
 // 构建管线为纯 clang（无 logos.pl），故用运行时 method swizzling。
 #import <UIKit/UIKit.h>
 #import <Foundation/Foundation.h>
@@ -52,7 +54,6 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
         self.today = [NSDate date];
         self.displayMonth = self.today;
 
-        // 月份标题
         self.monthLabel = [UILabel new];
         self.monthLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
         self.monthLabel.textAlignment = NSTextAlignmentCenter;
@@ -80,7 +81,6 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
         [self.todayBtn addTarget:self action:@selector(goToday) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:self.todayBtn];
 
-        // 星期行
         NSArray *wks = @[@"日", @"一", @"二", @"三", @"四", @"五", @"六"];
         for (int i = 0; i < 7; i++) {
             UILabel *l = [UILabel new];
@@ -92,7 +92,6 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
             [self addSubview:l];
         }
 
-        // 日期网格 6 行
         self.dayButtons = [NSMutableArray array];
         for (int i = 0; i < 42; i++) {
             UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -173,10 +172,9 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
 - (void)dismiss {
     UIWindow *w = self.ownerWindow;
     [UIView animateWithDuration:0.15 animations:^{ w.alpha = 0; }
-                     completion:^(BOOL done){ [w setHidden:YES]; [w removeFromSuperview]; }];
+                     completion:^(BOOL done){ [w setHidden:YES]; [w removeFromSuperview]; scCurrentWin = nil; }];
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)touch {
-    // 点在浮层本体（含按钮）上时不触发关闭
     return ![self pointInside:[touch locationInView:self] withEvent:nil];
 }
 @end
@@ -189,13 +187,19 @@ extern CFNotificationCenterRef CFNotificationCenterGetDarwinCenter(void);
 
 // ---------------- 偏好 ----------------
 static BOOL scEnabled = YES;
+static SCalWindow *scCurrentWin = nil;   // 当前浮层窗口（去重）
 
 static void scLoadPrefs(void) {
     NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:@PREF_DOMAIN];
-    id v = [d objectForKey:@PREF_KEY_ENABLED];
-    scEnabled = v ? [v boolValue] : YES;
+    if ([d objectForKey:@PREF_KEY_ENABLED] != nil) {
+        scEnabled = [d boolForKey:@PREF_KEY_ENABLED];
+    } else {
+        scEnabled = YES;
+    }
+    [MinisDiagnostics log:@"prefs loaded, enabled=%d", scEnabled];
 }
 
+// ---------------- 偏好变化通知 ----------------
 static void scPrefsChanged(CFNotificationCenterRef center, void *observer,
                            CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     scLoadPrefs();
@@ -204,6 +208,8 @@ static void scPrefsChanged(CFNotificationCenterRef center, void *observer,
 // ---------------- 弹出日历 ----------------
 static void scShowCalendarAtPoint(CGPoint pt) {
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (scCurrentWin) return;   // 已显示，去重
+
         UIWindowScene *scene = nil;
         for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
             if (s.activationState == UISceneActivationStateForegroundActive &&
@@ -228,12 +234,12 @@ static void scShowCalendarAtPoint(CGPoint pt) {
             [ov.heightAnchor constraintEqualToConstant:330],
         ]];
 
-        // 背景点击关闭；点浮层本体（含按钮）不关闭
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
             initWithTarget:ov action:@selector(dismiss)];
         tap.delegate = (id<UIGestureRecognizerDelegate>)ov;
         [win addGestureRecognizer:tap];
 
+        scCurrentWin = win;
         win.hidden = NO;
         win.alpha = 0;
         [win makeKeyAndVisible];
@@ -250,16 +256,38 @@ static BOOL scIsTimeAreaTap(CGPoint loc, UIWindow *win) {
     return (loc.y <= sbH + 6) && (loc.x >= 40) && (loc.x <= w * 0.38);
 }
 
-// ---------------- Swizzle UIWindow sendEvent: ----------------
+// ---------------- Swizzle UIApplication sendEvent:（上层，所有触摸必经）----------------
+static void (*orig_app_sendEvent)(id, SEL, UIEvent *);
+
+static void sc_app_sendEvent(id self, SEL _cmd, UIEvent *event) {
+    @try {
+        if (scEnabled && !scCurrentWin && event.type == UIEventTypeTouches) {
+            UITouch *t = [event allTouches].anyObject;
+            if (t && t.phase == UITouchPhaseBegan) {
+                UIWindow *win = t.window;
+                if (win && ![win isKindOfClass:[SCalWindow class]]) {
+                    CGPoint loc = [t locationInView:win];
+                    if (scIsTimeAreaTap(loc, win)) {
+                        scShowCalendarAtPoint(loc);
+                    }
+                }
+            }
+        }
+    } @catch (NSException *e) {
+        [MinisDiagnostics log:@"app sendEvent err: %@", e.description];
+    }
+    orig_app_sendEvent(self, _cmd, event);
+}
+
+// ---------------- Swizzle UIWindow sendEvent:（兜底）----------------
 static void (*orig_sendEvent)(id, SEL, UIEvent *);
 
 static void sc_sendEvent(id self, SEL _cmd, UIEvent *event) {
     @try {
-        if (scEnabled && event.type == UIEventTypeTouches) {
+        if (scEnabled && !scCurrentWin && event.type == UIEventTypeTouches) {
             UITouch *t = [event allTouches].anyObject;
             if (t && t.phase == UITouchPhaseBegan) {
                 UIWindow *win = (UIWindow *)self;
-                // 忽略自己的浮层窗口，避免递归
                 if ([win isKindOfClass:[SCalWindow class]]) {
                     orig_sendEvent(self, _cmd, event);
                     return;
@@ -279,9 +307,19 @@ static void sc_sendEvent(id self, SEL _cmd, UIEvent *event) {
 __attribute__((constructor)) static void scInit(void) {
     @autoreleasepool {
         scLoadPrefs();
+
+        // UIApplication sendEvent:（上层）
+        Method am = class_getInstanceMethod([UIApplication class], @selector(sendEvent:));
+        if (am) {
+            orig_app_sendEvent = (void (*)(id, SEL, UIEvent *))method_getImplementation(am);
+            method_setImplementation(am, (IMP)sc_app_sendEvent);
+        }
+        // UIWindow sendEvent:（兜底）
         Method m = class_getInstanceMethod([UIWindow class], @selector(sendEvent:));
-        orig_sendEvent = (void (*)(id, SEL, UIEvent *))method_getImplementation(m);
-        method_setImplementation(m, (IMP)sc_sendEvent);
+        if (m) {
+            orig_sendEvent = (void (*)(id, SEL, UIEvent *))method_getImplementation(m);
+            method_setImplementation(m, (IMP)sc_sendEvent);
+        }
 
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinCenter(), NULL,
             scPrefsChanged, CFSTR(PREF_NOTIF), NULL,
