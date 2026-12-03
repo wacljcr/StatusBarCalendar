@@ -1,80 +1,100 @@
-// StatusBarCalendar 设置面板 — 开关 + 复制诊断
-// v1.0.2：彻底绕过 loadSpecifiersFromPlistName（在 PreferenceLoader 动态加载下
-// bundleForClass 定位不到 bundle，返回 nil → 面板空白）。
-// 改用 PSSpecifier 动态构建 specifiers。PSSpecifier 方法经 objc_msgSend + sel_registerName
-// 调用，避免编译期 "multiple methods named setProperty:forKey:" 冲突。
-// 关键：本子类【绝不声明任何 ivar】（stub 父类与真实 PSListController 布局不一致，
-// 声明 ivar 会偏移错位）；setPreferenceValue/preferenceValueForSpecifier 不实现，
-// 由运行时真实 PSListController 提供。
+// StatusBarCalendar 设置面板 — v1.0.3
+// 根因（v1.0.0-1.0.2 全部失败）：
+//   1) 子类 ivar 偏移错位（stub 父类 vs 真实 PSListController 布局不一致）→ 面板空白
+//   2) loadSpecifiersFromPlistName 在 PreferenceLoader 动态加载下返回 nil → 面板空白
+//   3) PSSpecifier 动态构建：设备真实 PSSpecifier 无 groupSpecifier 类方法
+//      （roothide Preferences.framework 结构不同）→ unrecognized selector → 崩溃
+// 本次彻底不依赖 Preferences.framework 的任何类（PSSpecifier/PSListController 方法）：
+//   - 继承 PSListController 仅为兼容 PreferenceLoader 的 push 流程（isController）
+//   - specifiers 返回空数组（绝不触发 PSListController/PSSpecifier 逻辑）
+//   - viewDidLoad 完全自绘（UITableView + UISwitch + 按钮），仅用 UIKit + NSUserDefaults
+// 绝不声明任何子类 ivar（stub 父类布局不匹配，ivar 偏移会错位）。
 #import <UIKit/UIKit.h>
-#import <objc/runtime.h>
-#import <objc/message.h>
 #import "MinisDiagnostics.h"
 
 #define TWEAK_NAME @"StatusBarCalendar"
-#define TWEAK_VERSION @"1.0.2"
+#define TWEAK_VERSION @"1.0.3"
 #define PREF_DOMAIN @"com.wa1y.StatusBarCalendar"
 
-// 真实 Preferences.framework 的最小声明（运行时提供实现）
+// 真实 Preferences.framework 的最小声明（仅用于编译期继承，不做任何方法调用依赖）
 @interface PSListController : UIViewController
-- (void)setPreferenceValue:(id)value specifier:(id)specifier;
-- (id)preferenceValueForSpecifier:(id)specifier;
 @end
 
 @interface StatusBarCalendarRootListController : PSListController
-- (void)copyDiagnostics;
 @end
 
-// ---- objc_msgSend 封装（PSSpecifier 真实类，避免编译期声明冲突）----
-static id SC_send0(id target, const char *sel) {
-    return ((id(*)(id, SEL))objc_msgSend)(target, sel_registerName(sel));
-}
-static void SC_setProperty(id obj, id value, NSString *key) {
-    ((void(*)(id, SEL, id, id))objc_msgSend)(obj, sel_registerName("setProperty:forKey:"), value, key);
-}
-static id SC_makeSpec(NSString *name, id target, SEL set, SEL get, Class cell) {
-    Class PSSpec = objc_getClass("PSSpecifier");
-    return ((id(*)(id, SEL, id, id, SEL, SEL, Class, Class, Class))objc_msgSend)(
-        PSSpec, sel_registerName("preferenceSpecifierNamed:target:set:get:detail:cell:edit:"),
-        name, target, set, get, (Class)nil, cell, (Class)nil);
+@implementation StatusBarCalendarRootListController {
+    // 注意：Objective-C 不允许在 @implementation 块内声明 ivar（用 @interface 或关联对象）
 }
 
-@implementation StatusBarCalendarRootListController
-
+// 关键：返回空，绝不触发 PSListController 的 specifier 加载逻辑
 - (NSArray *)specifiers {
-    Class PSSwitchCell = objc_getClass("PSSwitchCell");
-    Class PSButtonCell = objc_getClass("PSButtonCell");
-    if (!PSSwitchCell) PSSwitchCell = [UITableViewCell class];
-    if (!PSButtonCell) PSButtonCell = [UITableViewCell class];
+    return @[];
+}
 
-    NSMutableArray *specs = [NSMutableArray array];
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"状态栏日历";
+    self.view.backgroundColor = [UIColor systemGroupedBackgroundColor];
 
-    // 组1：说明
-    id g1 = SC_send0(objc_getClass("PSSpecifier"), "groupSpecifier");
-    SC_setProperty(g1, @"点击状态栏左侧时间区域弹出日历浮层。设置保存在 com.wa1y.StatusBarCalendar。", @"footerText");
-    [specs addObject:g1];
+    UITableView *table = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleGrouped];
+    table.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    table.dataSource = self;
+    table.delegate = self;
+    [self.view addSubview:table];
 
-    // 启用开关
-    id sw = SC_makeSpec(@"enabled", self, @selector(setPreferenceValue:specifier:), @selector(preferenceValueForSpecifier:), PSSwitchCell);
-    SC_setProperty(sw, PREF_DOMAIN, @"defaults");
-    SC_setProperty(sw, @"enabled", @"key");
-    SC_setProperty(sw, @(YES), @"default");
-    SC_setProperty(sw, @"启用", @"label");
-    [specs addObject:sw];
+    // 开关
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.on = [[[NSUserDefaults alloc] initWithSuiteName:PREF_DOMAIN] boolForKey:@"enabled"];
+    [sw addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:sw];
+    [MinisDiagnostics log:@"panel viewDidLoad, enabled=%d", sw.on];
+}
 
-    // 组2
-    id g2 = SC_send0(objc_getClass("PSSpecifier"), "groupSpecifier");
-    SC_setProperty(g2, @"如遇不生效或异常，点下方复制诊断日志发给大模型。", @"footerText");
-    [specs addObject:g2];
+- (void)toggled:(UISwitch *)sw {
+    NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:PREF_DOMAIN];
+    [d setBool:sw.on forKey:@"enabled"];
+    [d synchronize];
+    [MinisDiagnostics log:@"enabled set to %d", sw.on];
+}
 
-    // 复制诊断按钮
-    id btn = SC_makeSpec(@"copyDiagnostics", self, (SEL)nil, (SEL)nil, PSButtonCell);
-    SC_setProperty(btn, @"复制诊断日志", @"label");
-    SC_setProperty(btn, @"copyDiagnostics", @"action");
-    [specs addObject:btn];
+// ---- 简单列表：一段说明 + 一段按钮 ----
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return 2; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)section { return 1; }
 
-    [MinisDiagnostics log:@"specifiers built dynamically, count=%lu", (unsigned long)specs.count];
-    return specs;
+- (UIView *)tableView:(UITableView *)tv viewForFooterInSection:(NSInteger)section {
+    UILabel *l = [[UILabel alloc] init];
+    l.numberOfLines = 0;
+    l.font = [UIFont systemFontOfSize:12];
+    l.textColor = [UIColor secondaryLabelColor];
+    l.text = section == 0
+        ? @"启用后，点击主屏幕状态栏左侧时间区域弹出日历浮层。\n设置保存在 com.wa1y.StatusBarCalendar。"
+        : @"如遇不生效或异常，点下方按钮复制诊断日志，粘贴给大模型。";
+    return l;
+}
+- (CGFloat)tableView:(UITableView *)tv heightForFooterInSection:(NSInteger)section { return 60; }
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    if (ip.section == 0) {
+        UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"info"];
+        if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"info"];
+        c.textLabel.text = @"启用日历浮层（右上角开关）";
+        c.textLabel.font = [UIFont systemFontOfSize:15];
+        c.selectionStyle = UITableViewCellSelectionStyleNone;
+        return c;
+    } else {
+        UITableViewCell *c = [tv dequeueReusableCellWithIdentifier:@"btn"];
+        if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"btn"];
+        c.textLabel.text = @"复制诊断日志";
+        c.textLabel.textColor = [UIColor systemBlueColor];
+        c.textLabel.textAlignment = NSTextAlignmentCenter;
+        return c;
+    }
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if (ip.section == 1) [self copyDiagnostics];
 }
 
 - (void)copyDiagnostics {
