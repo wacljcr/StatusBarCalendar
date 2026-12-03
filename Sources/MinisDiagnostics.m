@@ -74,7 +74,8 @@ static NSLock *sLock = nil;
 
 + (NSString *)collectReportForTweak:(NSString *)tweakName version:(NSString *)version {
     UIDevice *dev = [UIDevice currentDevice];
-    NSString *dylib = [NSString stringWithFormat:@"/Library/MobileSubstrate/DynamicLibraries/%@.dylib", tweakName];
+    // roothide/ellekit：dylib 实际装在 usr/lib/TweakInject；面板 bundle 在 Library/PreferenceBundles
+    NSString *dylib = [NSString stringWithFormat:@"/var/jb/usr/lib/TweakInject/%@.dylib", tweakName];
     NSString *pane = [NSString stringWithFormat:@"/Library/PreferenceBundles/%@Prefs.bundle/%@Prefs", tweakName, tweakName];
 
     NSMutableString *r = [NSMutableString string];
@@ -82,6 +83,7 @@ static NSLock *sLock = nil;
     [r appendFormat:@"tweak: %@ %@\n", tweakName, version];
     [r appendFormat:@"device: %@ / iOS %@\n", [dev model], [dev systemVersion]];
     [r appendFormat:@"bootstrap: %@\n", [self bootstrapName]];
+    [r appendFormat:@"dylib path: %@\n", dylib];
     [r appendFormat:@"dylib slices: %@\n", [self architecturesOf:dylib]];
     [r appendFormat:@"pane slices: %@\n", [self architecturesOf:pane]];
     [r appendFormat:@"pane exists: %@\n", [[NSFileManager defaultManager] fileExistsAtPath:pane] ? @"yes" : @"no"];
