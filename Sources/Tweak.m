@@ -11,6 +11,23 @@
 #define PREF_DOMAIN "com.wa1y.StatusBarCalendar"
 #define PREF_KEY_ENABLED "enabled"
 
+// ============ 诊断：写入共享 suite（App 与 SpringBoard 同为 mobile 可读写）============
+static void scDiagSet(NSString *key, NSString *val) {
+    @autoreleasepool {
+        NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:@PREF_DOMAIN];
+        [d setObject:val forKey:key];
+        [d synchronize];
+    }
+}
+static void scDiagInc(NSString *key) {
+    @autoreleasepool {
+        NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:@PREF_DOMAIN];
+        NSInteger n = [d integerForKey:key] + 1;
+        [d setInteger:n forKey:key];
+        [d synchronize];
+    }
+}
+
 @class SCalWindow;
 static SCalWindow *scCurrentWin = nil;
 
@@ -398,6 +415,7 @@ static void scShowCalendarAtPoint(CGPoint pt) {
         [win makeKeyAndVisible];
         [UIView animateWithDuration:0.18 animations:^{ win.alpha = 1; }];
         [MinisDiagnostics log:@"calendar shown, h=%f", ov.bounds.size.height];
+        scDiagInc(@"diagShown");
     });
 }
 
@@ -419,7 +437,7 @@ static void sc_app_sendEvent(id self, SEL _cmd, UIEvent *event) {
                 UIWindow *win = t.window;
                 if (win && ![win isKindOfClass:[SCalWindow class]]) {
                     CGPoint loc = [t locationInView:win];
-                    if (scIsTimeAreaTap(loc, win)) scShowCalendarAtPoint(loc);
+                    if (scIsTimeAreaTap(loc, win)) { scDiagInc(@"diagTap"); scShowCalendarAtPoint(loc); }
                 }
             }
         }
@@ -443,7 +461,7 @@ static void sc_sendEvent(id self, SEL _cmd, UIEvent *event) {
                     return;
                 }
                 CGPoint loc = [t locationInView:win];
-                if (scIsTimeAreaTap(loc, win)) scShowCalendarAtPoint(loc);
+                if (scIsTimeAreaTap(loc, win)) { scDiagInc(@"diagTap"); scShowCalendarAtPoint(loc); }
             }
         }
     } @catch (NSException *e) {
@@ -466,5 +484,8 @@ __attribute__((constructor)) static void scInit(void) {
             method_setImplementation(m, (IMP)sc_sendEvent);
         }
         [MinisDiagnostics log:@"StatusBarCalendar 1.0.7 loaded, enabled=%d", scEnabled];
+        scDiagSet(@"diagLoaded", @"1");
+        scDiagSet(@"diagVersion", @"1.0.9");
+        scDiagSet(@"diagTime", [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970]]);
     }
 }
