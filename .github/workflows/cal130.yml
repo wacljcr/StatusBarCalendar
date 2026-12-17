@@ -1,0 +1,77 @@
+name: Calendar 1.0.30
+
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Restore compressed sources
+        run: |
+          set -euo pipefail
+          for f in Calendar.h Prefs.m; do
+            base64 -D -i "src/$f.b64" -o "$f.gz"
+            gunzip -f "$f.gz"
+            echo "--- $f restored: $(wc -c < "$f") bytes"
+          done
+          head -1 Calendar.h
+          head -1 Prefs.m
+
+      - name: Build calendar and Settings (arm64 + arm64e)
+        run: |
+          set -euo pipefail
+          exec > >(tee build.log) 2>&1
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang --version
+          for unit in Tweak Prefs; do
+            opts=(-bundle)
+            if [[ $unit == Tweak ]]; then opts=(-dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar.dylib); fi
+            for a in arm64 arm64e; do
+              xcrun --sdk iphoneos clang -target $a-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Os \
+                -Wno-deprecated-declarations "${opts[@]}" \
+                -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics \
+                "$unit.m" -o "$unit.$a"
+              codesign --force --sign - --digest-algorithm=sha1,sha256 -i com.wa1y.StatusBarCalendar.$unit "$unit.$a"
+              codesign --verify "$unit.$a"
+            done
+            xcrun lipo -create "$unit.arm64" "$unit.arm64e" -output "$unit"
+            xcrun lipo "$unit" -verify_arch arm64 arm64e
+          done
+          shasum -a 256 Tweak Prefs > checksums.txt
+
+      - name: Gate - arm64e slice must contain PAC instructions
+        run: |
+          set -euo pipefail
+          exec > >(tee -a build.log) 2>&1
+          for unit in Tweak Prefs; do
+            n=$(otool -tv "$unit.arm64e" | grep -cE 'blraa|blrab|braa|brab|autia|autib|pacia|pacib|pacibsp|autibsp' || true)
+            echo "$unit arm64e PAC instruction count = $n"
+            test "$n" -gt 0 || { echo "FATAL: $unit arm64e slice has no PAC instructions -> would SIGTRAP in SpringBoard"; exit 1; }
+            codesign --verify "$unit.arm64e"
+          done
+          echo "PAC gate passed"
+
+      - name: Gate - no first-responder hooks
+        run: |
+          set -euo pipefail
+          for unit in Tweak Prefs; do
+            c=$(strings -a "$unit" | grep -cE 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
+            echo "$unit responder-selector count = $c"
+            test "$c" -eq 0 || { echo "FATAL: first-responder selector present in $unit"; exit 1; }
+          done
+
+      - if: failure()
+        run: tail -30 build.log | while read -r s; do echo "::error::$s"; done
+
+      - name: Export signed builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30" Tweak Prefs checksums.txt
