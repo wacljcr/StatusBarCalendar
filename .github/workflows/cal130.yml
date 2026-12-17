@@ -17,11 +17,11 @@ jobs:
       - name: Restore compressed sources
         run: |
           set -euo pipefail
-          for f in Calendar.h Prefs.m; do
-            base64 -D -i "src/$f.b64" -o "$f.gz"
-            gunzip -f "$f.gz"
-            echo "--- $f restored: $(wc -c < "$f") bytes"
-          done
+          base64 -D -i calendar_src.b64 -o Calendar.h.gz
+          gunzip -f Calendar.h.gz
+          base64 -D -i prefs_src.b64 -o Prefs.m.gz
+          gunzip -f Prefs.m.gz
+          wc -c Calendar.h Prefs.m
           head -1 Calendar.h
           head -1 Prefs.m
 
