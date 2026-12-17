@@ -1,9 +1,6 @@
-name: Build StatusBarCalendar (Theos, arm64 + arm64e)
+name: Calendar 1.0.30
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [main, master]
+on: [push, workflow_dispatch]
 
 permissions:
   contents: write
@@ -11,142 +8,59 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Theos dependencies
-        run: brew install ldid dpkg xz perl || true
-
-      - name: Install Theos and iPhoneOS 14.5 SDK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git clone --depth=1 https://github.com/theos/theos.git "$HOME/theos"
-          export THEOS="$HOME/theos"
-          "$THEOS/bin/update-theos"
-          mkdir -p "$THEOS/sdks"
-          gh release download -R theos/sdks -p 'iPhoneOS14.5.sdk.tar.xz' -D /tmp
-          tar -xJf /tmp/iPhoneOS14.5.sdk.tar.xz -C "$THEOS/sdks"
-          ln -sf "$THEOS/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/iPhoneOS14.0.sdk"
-          test -f "$THEOS/sdks/iPhoneOS14.5.sdk/System/Library/PrivateFrameworks/Preferences.framework/Preferences.tbd"
-
-      - name: Build with Theos (surface errors)
-        run: |
-          set -o pipefail
-          export THEOS="$HOME/theos"
-          make clean || true
-          if ! make 2>&1 | tee "$PWD/build.log"; then
-            echo '=== BUILD FAILED ==='
-            grep -nE 'error:|Undefined symbols|referenced from|duplicate symbol|ld: |No such file' "$PWD/build.log" | head -40 || true
-            grep -E 'error:|Undefined symbols|referenced from|duplicate symbol' "$PWD/build.log" | head -25 | sed 's/^/::error::/' || true
-            exit 1
-          fi
-          DYLIB=$(find .theos -name 'StatusBarCalendar.dylib' -type f 2>/dev/null | head -1)
-          PANE_BIN=$(find .theos -path '*StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs' -type f 2>/dev/null | head -1)
-          test -n "$DYLIB" && test -f "$DYLIB" || { echo '::error::dylib not found'; exit 1; }
-          test -n "$PANE_BIN" && test -f "$PANE_BIN" || { echo '::error::pane not found'; exit 1; }
-          echo "DYLIB=$DYLIB" >> "$GITHUB_ENV"
-          echo "PANE_BIN=$PANE_BIN" >> "$GITHUB_ENV"
-          lipo -info "$DYLIB"; lipo -info "$PANE_BIN"
-          lipo -info "$DYLIB" | grep -q arm64e
-          lipo -info "$PANE_BIN" | grep -q arm64e
-          otool -L "$PANE_BIN" | grep -q 'Preferences.framework/Preferences'
-
-      - name: Upload build log (always, for debugging)
-        if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v5
         with:
-          name: build-log
-          path: build.log
+          persist-credentials: false
 
-      - name: Generate pane icons
+      - name: Build calendar and Settings (arm64 + arm64e)
         run: |
           set -euo pipefail
-          BUNDLE='layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle'
-          python3 - "$BUNDLE" <<'PY'
-          import sys, zlib, struct, os
-          root=sys.argv[1]
-          def make(path,n):
-              raw=b''.join(b'\0'+b''.join(bytes((48,112,226,255)) if (x-n/2)**2+(y-n/2)**2 < (n*.40)**2 else bytes((0,0,0,0)) for x in range(n)) for y in range(n))
-              def chunk(t,d):
-                  c=t+d
-                  return struct.pack('>I',len(d))+c+struct.pack('>I',zlib.crc32(c)&0xffffffff)
-              open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
-          for name,size in [('icon.png',29),('icon@2x.png',58),('icon@3x.png',87)]: make(os.path.join(root,name),size)
-          PY
-          for f in icon.png icon@2x.png icon@3x.png; do test -s "$BUNDLE/$f" || { echo "::error::missing $f"; exit 1; }; done
-
-      - name: Sign slices and reassemble
-        run: |
-          set -euo pipefail
-          for BIN in "$DYLIB" "$PANE_BIN"; do
-            for ARCH in arm64 arm64e; do
-              lipo -thin "$ARCH" "$BIN" -output "$BIN.$ARCH"
-              ldid -S "$BIN.$ARCH"
+          exec > >(tee build.log) 2>&1
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang --version
+          for unit in Tweak Prefs; do
+            opts=(-bundle)
+            if [[ $unit == Tweak ]]; then opts=(-dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar.dylib); fi
+            for a in arm64 arm64e; do
+              xcrun --sdk iphoneos clang -target $a-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Os \
+                -Wno-deprecated-declarations "${opts[@]}" \
+                -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics \
+                "$unit.m" -o "$unit.$a"
+              codesign --force --sign - --digest-algorithm=sha1,sha256 -i com.wa1y.StatusBarCalendar.$unit "$unit.$a"
+              codesign --verify "$unit.$a"
             done
-            lipo -create "$BIN.arm64" "$BIN.arm64e" -output "$BIN.fat"
-            mv "$BIN.fat" "$BIN"
-            lipo -info "$BIN" | grep -q arm64e
+            xcrun lipo -create "$unit.arm64" "$unit.arm64e" -output "$unit"
+            xcrun lipo "$unit" -verify_arch arm64 arm64e
           done
-          COUNT=$(strings "$DYLIB" | grep -Eic 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
-          echo "forbidden selector count=$COUNT"
-          test "$COUNT" -eq 0
+          shasum -a 256 Tweak Prefs > checksums.txt
 
-      - name: Package rootless and roothide debs
+      - name: Gate - arm64e slice must contain PAC instructions
         run: |
           set -euo pipefail
-          mkdir -p packages
-          PKGID=$(grep '^Package:' control | awk '{print $2}')
-          VER=$(grep '^Version:' control | awk '{print $2}')
-          pack() {
-            ARCH="$1"; STAGE="stage_$ARCH"; rm -rf "$STAGE"
-            mkdir -p "$STAGE/DEBIAN" "$STAGE/var/jb/usr/lib/TweakInject"
-            PANE="$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle"
-            mkdir -p "$STAGE/var/jb/Library/PreferenceLoader/Preferences" "$PANE"
-            cp "$DYLIB" "$STAGE/var/jb/usr/lib/TweakInject/StatusBarCalendar.dylib"
-            cp StatusBarCalendar.plist "$STAGE/var/jb/usr/lib/TweakInject/StatusBarCalendar.plist"
-            cp -R layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/. "$PANE/"
-            cp "$PANE_BIN" "$PANE/StatusBarCalendarPrefs"
-            cp layout/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist "$STAGE/var/jb/Library/PreferenceLoader/Preferences/"
-            cp control "$STAGE/DEBIAN/control"
-            sed -i '' "s/^Architecture:.*/Architecture: $ARCH/" "$STAGE/DEBIAN/control"
-            cp layout/DEBIAN/preinst "$STAGE/DEBIAN/preinst"
-            cp layout/DEBIAN/postinst "$STAGE/DEBIAN/postinst"
-            printf '#!/bin/sh\nexit 0\n' > "$STAGE/DEBIAN/postrm"
-            chmod 0755 "$STAGE/DEBIAN/preinst" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
-            plutil -lint "$PANE/Info.plist" "$PANE/Root.plist" >/dev/null
-            PRINCIPAL=$(plutil -extract NSPrincipalClass raw "$PANE/Info.plist")
-            DETAIL=$(plutil -extract entry.detail raw "$STAGE/var/jb/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist")
-            test "$PRINCIPAL" = "$DETAIL"
-            test -f "$PANE/StatusBarCalendarPrefs"
-            otool -L "$PANE/StatusBarCalendarPrefs" | grep -q 'Preferences.framework/Preferences'
-            OUT="packages/${PKGID}_${VER}_${ARCH}.deb"
-            dpkg-deb --root-owner-group -Zgzip -z9 -b "$STAGE" "$OUT"
-            MEMBERS=$(ar -t "$OUT" | tr '\n' ' ')
-            echo "$MEMBERS"
-            test "$MEMBERS" = 'debian-binary control.tar.gz data.tar.gz '
-            dpkg-deb --contents "$OUT" | grep -E 'TweakInject/StatusBarCalendar|StatusBarCalendarPrefs.bundle|StatusBarCalendarEntry' | head
-            shasum -a 256 "$OUT"
-          }
-          pack iphoneos-arm64
-          pack iphoneos-arm64e
+          exec > >(tee -a build.log) 2>&1
+          for unit in Tweak Prefs; do
+            n=$(otool -tv "$unit.arm64e" | grep -cE 'blraa|blrab|braa|brab|autia|autib|pacia|pacib|pacibsp|autibsp' || true)
+            echo "$unit arm64e PAC instruction count = $n"
+            test "$n" -gt 0 || { echo "FATAL: $unit arm64e slice has no PAC instructions -> would SIGTRAP in SpringBoard"; exit 1; }
+            codesign --verify "$unit.arm64e"
+          done
+          echo "PAC gate passed"
 
-      - name: Upload debs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: StatusBarCalendar-debs
-          path: packages/*.deb
+      - name: Gate - no first-responder hooks
+        run: |
+          set -euo pipefail
+          for unit in Tweak Prefs; do
+            c=$(strings -a "$unit" | grep -cE 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
+            echo "$unit responder-selector count = $c"
+            test "$c" -eq 0 || { echo "FATAL: first-responder selector present in $unit"; exit 1; }
+          done
 
-      - name: Publish GitHub release
+      - if: failure()
+        run: tail -30 build.log | while read -r s; do echo "::error::$s"; done
+
+      - name: Export signed builds
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          PKGID=$(grep '^Package:' control | awk '{print $2}')
-          VER=$(grep '^Version:' control | awk '{print $2}')
-          gh release create "v${VER}" packages/*.deb \
-            --title "StatusBarCalendar v${VER}" \
-            --notes 'Theos build (FloatingURL layout). FAT arm64+arm64e; arm64 rootless + arm64e roothide. Install manually, then respring.' \
-            || gh release upload "v${VER}" packages/*.deb --clobber
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30" Tweak Prefs checksums.txt
