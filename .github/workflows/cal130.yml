@@ -17,7 +17,7 @@ jobs:
       - name: Build
         run: |
           set -e
-          ls -l Calendar.h Tweak.m Prefs.m cal_s1.h cal_s2.h cal_s3.h cal_s4.h cal_s5.h cal_s6.h
+          ls -l Calendar.h Tweak.m Prefs.m cal_x1.h cal_x2.h cal_x3.h cal_x4.h cal_x5.h cal_x6.h
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           for unit in Tweak Prefs; do
             opts=(-bundle)
@@ -43,6 +43,9 @@ jobs:
             c=$(strings -a "$unit" | grep -cE 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
             echo "$unit responder=$c"; test "$c" -eq 0
           done
+          # 缩放与关闭特性必须真正编进面板
+          s=$(strings -a Tweak | grep -cE '关闭|UIPinchGestureRecognizer' || true)
+          echo "scale/close strings=$s"; test "$s" -gt 0
 
       - name: Export
         if: success()
