@@ -1,0 +1,27 @@
+  UILabel *b2=[[UILabel alloc]initWithFrame:CGRectMake(10+cw*i,y+22,cw,16)];b2.text=v[@"rain"];b2.textColor=rc([v[@"level"] integerValue]);b2.font=[UIFont systemFontOfSize:9];[self addSubview:b2];
+ }
+}
+-(void)cl{W.hidden=YES;W=nil;}
+-(void)pi:(UIPinchGestureRecognizer*)g{
+ if(g.state==1||g.state==2){self.s=MAX(.7,MIN(1.5,self.s*g.scale));g.scale=1;self.transform=CGAffineTransformMakeScale(self.s,self.s);}
+ if(g.state==3)sav(self.center,self.s);
+}
+-(void)lp:(UILongPressGestureRecognizer*)g{
+ CGPoint p=[g locationInView:self.superview];
+ if(g.state==1){self.dg=YES;self.d0=p;self.c0=self.center;}
+ if(self.dg&&(g.state==2||g.state==3)){
+  self.center=CGPointMake(self.c0.x+p.x-self.d0.x,self.c0.y+p.y-self.d0.y);
+  if(g.state==3){self.dg=NO;sav(self.center,self.s);}
+ }
+}
+@end
+static void show(UIWindowScene *sc){
+ dispatch_async(dispatch_get_main_queue(),^{
+  if(W)return;
+  NSDictionary *u=ui();CGFloat s=[u[@"scale"] doubleValue];if(s<.7||s>1.5)s=1;
+  SC *p=[[SC alloc]initWithFrame:CGRectMake(0,0,320,340)];
+  W=sc?[[UIWindow alloc]initWithWindowScene:sc]:[[UIWindow alloc]initWithFrame:UIScreen.mainScreen.bounds];
+  W.frame=UIScreen.mainScreen.bounds;W.windowLevel=UIWindowLevelStatusBar+20;W.backgroundColor=UIColor.clearColor;
+  W.rootViewController=[UIViewController new];[W.rootViewController.view addSubview:p];
+  CGFloat cx=[u[@"cx"] doubleValue],cy=[u[@"cy"] doubleValue];
+  p.center=(cx>0&&cy>0)?CGPointMake(cx,cy):CGPointMake(180,240);
