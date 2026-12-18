@@ -1,0 +1,27 @@
+   PSSpecifier *p=[PSSpecifier preferenceSpecifierNamed:r target:self set:nil get:nil detail:nil cell:PSButtonCell edit:nil];
+   [p setProperty:@( [rows indexOfObject:r] ) forKey:@"row"];
+   [p setButtonAction:@selector(tap:)];
+   [p setProperty:@selector(tap:) forKey:@"action"];
+   [p setProperty:self forKey:@"target"];
+   [_specifiers addObject:p];
+  }
+  PSSpecifier *f=[PSSpecifier groupSpecifierWithName:@"说明"];
+  [f setProperty:@"长按面板可拖动，双指捏合可缩放，位置与比例自动记住。Key 只保存在本机 ui.plist。" forKey:@"footerText"];
+  [_specifiers addObject:f];
+ }
+ return _specifiers;
+}
+-(void)tap:(PSSpecifier*)sp{
+ NSInteger r=[[sp propertyForKey:@"row"] integerValue];
+ if(r==0)[self edit:@"彩云 API Key" key:@"caiyunKey" secure:YES];
+ else if(r==1)[self test];
+ else [self editLoc:r-2];
+}
+-(void)edit:(NSString*)t key:(NSString*)k secure:(BOOL)s{
+ UIAlertController *a=[UIAlertController alertControllerWithTitle:t message:(s?@"Key 只保存在本机":@"格式：名称,纬度,经度") preferredStyle:UIAlertControllerStyleAlert];
+ [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.secureTextEntry=s;f.text=cfg()[k]?:@"";f.placeholder=@"名称,纬度,经度";}];
+ [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+ [a addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+  NSMutableDictionary *d=cfg();NSString *v=a.textFields.firstObject.text?:@"";
+  if(v.length)d[k]=v;else[d removeObjectForKey:k];
+  sv(d);
