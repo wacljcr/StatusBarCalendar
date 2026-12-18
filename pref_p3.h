@@ -9,7 +9,7 @@
  if(!i.section){c.textLabel.text=@"点按时间显示日历";UISwitch *s=[UISwitch new];s.on=_enabled;[s addTarget:self action:@selector(toggle:) forControlEvents:UIControlEventValueChanged];c.accessoryView=s;}
  else if(i.section==1&&i.row<_events.count){NSDictionary *x=_events[i.row];c.textLabel.text=x[@"name"];c.detailTextLabel.text=x[@"date"];c.accessoryType=[_pin isEqual:x[@"id"]]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryDisclosureIndicator;}
  else if(i.section==2&&i.row<_todos.count){NSDictionary *x=_todos[i.row];BOOL d=[x[@"done"] boolValue];c.textLabel.text=x[@"title"];c.detailTextLabel.text=x[@"date"];c.textLabel.textColor=d?UIColor.secondaryLabelColor:UIColor.labelColor;UIButton *ck=[UIButton buttonWithType:UIButtonTypeSystem];ck.frame=CGRectMake(0,0,34,34);ck.tag=i.row;[ck setImage:[UIImage systemImageNamed:d?@"checkmark.circle.fill":@"circle"] forState:UIControlStateNormal];ck.tintColor=d?UIColor.systemGreenColor:UIColor.tertiaryLabelColor;[ck addTarget:self action:@selector(checkTapped:) forControlEvents:UIControlEventTouchUpInside];c.accessoryView=ck;}
- else{c.textLabel.text=i.section==1?@"＋ 添加特别日子":i.section==2?@"＋ 添加待办":i.row?@"复制诊断日记":@"重新同步";c.textLabel.textColor=UIColor.systemBlueColor;}
+ else{c.textLabel.text=i.section==1?@"＋ 添加特别日子":i.section==2?@"＋ 添加待办":i.row?@"复制诊断日记（含触发日志）":@"重新同步";c.textLabel.textColor=UIColor.systemBlueColor;}
  return c;}
 -(BOOL)tableView:(UITableView*)t canEditRowAtIndexPath:(NSIndexPath*)i{return (i.section==1&&i.row<_events.count)||(i.section==2&&i.row<_todos.count);}
 -(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath*)i{if(style!=UITableViewCellEditingStyleDelete)return;if(i.section==1&&i.row<_events.count){if([_pin isEqual:_events[i.row][@"id"]])self.pin=@"";[_events removeObjectAtIndex:i.row];}else if(i.section==2&&i.row<_todos.count){[_todos removeObjectAtIndex:i.row];}[self save];}
@@ -22,8 +22,9 @@
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
  [t deselectRowAtIndexPath:i animated:YES];
  if(i.section==3){if(!i.row){[self save];return;}struct utsname u;uname(&u);
-  NSString *a=@"arm64e(arm64 code)";
-  UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"状态栏日历 %@\n%s iOS %@ RootHide %@\n%@\n%@",VER,u.machine,UIDevice.currentDevice.systemVersion,a,_status,[_history componentsJoinedByString:@"\n"]];[t cellForRowAtIndexPath:i].textLabel.text=@"诊断已复制";return;}
+  NSString *lg=[[NSString alloc]initWithContentsOfFile:[DIR stringByAppendingPathComponent:@"tweak.log"] encoding:NSUTF8StringEncoding error:nil];
+  UIPasteboard.generalPasteboard.string=[NSString stringWithFormat:@"状态栏日历 %@\n%s iOS %@ RootHide %@\n%@\n--- tweak.log ---\n%@\n--- history ---\n%@",VER,u.machine,UIDevice.currentDevice.systemVersion,@"arm64e",lg?:@"(无日志：dylib 未注入)",_status,[_history componentsJoinedByString:@"\n"]];
+  [t cellForRowAtIndexPath:i].textLabel.text=@"诊断已复制";return;}
  if(!i.section)return;
  if(i.section==1){
   NSInteger j=i.row;NSDictionary *e=j<_events.count?_events[j]:nil;NSString *key=e[@"id"]?:NSUUID.UUID.UUIDString;
@@ -36,7 +37,7 @@
   else[self.todos addObject:[@{@"title":n,@"date":d,@"done":@NO,@"id":key} mutableCopy]];
   [self save];[self dismissViewControllerAnimated:YES completion:nil];}];
 }
--(void)tableView:(UITableView*)t didDeselectRowAtIndexPath:(NSIndexPath*)i{}
+-(void)tableView:(UITableView*)t didDeselectRowAtIndexPath:(NSIndexPath *)i{}
 -(void)toggleDone:(NSIndexPath*)i{if(i.row>=_todos.count)return;NSMutableDictionary *x=[NSMutableDictionary dictionaryWithDictionary:_todos[i.row]];x[@"done"]=@(![x[@"done"] boolValue]);[_todos replaceObjectAtIndex:i.row withObject:x];[self save];}
 -(void)checkTapped:(UIButton*)b{[self toggleDone:[NSIndexPath indexPathForRow:b.tag inSection:2]];}
 @end
