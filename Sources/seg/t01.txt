@@ -1,0 +1,15 @@
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#import <sys/mount.h>
+#define D @"/var/mobile/Library/Application Support/com.wa1y.StatusBarCalendar"
+static UIWindow *W; static NSTimeInterval T0; static CGPoint P0; static NSMutableArray *WX;
+static NSDictionary *ui(void){return [NSDictionary dictionaryWithContentsOfFile:[D stringByAppendingPathComponent:@"ui.plist"]]?:@{};}
+static void sav(CGPoint c,CGFloat s){NSMutableDictionary *d=[ui() mutableCopy];d[@"cx"]=@(c.x);d[@"cy"]=@(c.y);d[@"scale"]=@(MAX(.7,MIN(1.5,s)));[[NSFileManager defaultManager]createDirectoryAtPath:D withIntermediateDirectories:YES attributes:nil error:nil];[d writeToFile:[D stringByAppendingPathComponent:@"ui.plist"] atomically:YES];}
+static NSString *em(NSString *s){s=[s uppercaseString];if([s containsString:@"SNOW"]||[s containsString:@"ICE"])return @"❄️";if([s containsString:@"RAIN"]||[s containsString:@"SHOWER"])return @"🌧️";if([s containsString:@"CLOUD"])return @"☁️";return @"☀️";}
+static UIColor *rc(NSInteger n){return n==0?UIColor.whiteColor:n==1?UIColor.systemBlueColor:n==2?UIColor.systemRedColor:UIColor.systemOrangeColor;}
+static void fetch(void){
+ NSDictionary *u=ui();NSString *k=u[@"caiyunKey"];NSArray *ls=u[@"weatherLocations"];
+ if(![k isKindOfClass:NSString.class]||!k.length||![ls isKindOfClass:NSArray.class]||!ls.count)return;
+ WX=[NSMutableArray array];
+ NSInteger n=MIN((NSInteger)3,(NSInteger)ls.count);
+ for(NSInteger i=0;i<n;i++){
