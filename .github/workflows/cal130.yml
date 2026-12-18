@@ -16,13 +16,14 @@ jobs:
 
       - name: Build calendar and Settings
         run: |
-          set -euo pipefail
-          exec > >(tee build.log) 2>&1
+          set -x
           python3 -c "import base64,gzip;open('Calendar.h','wb').write(gzip.decompress(base64.b64decode(open('calendar_src.b64','rb').read())))"
           python3 -c "import base64,gzip;open('Prefs.m','wb').write(gzip.decompress(base64.b64decode(open('prefs_src.b64','rb').read())))"
           python3 patch_prefs.py Prefs.m
           ls -l Calendar.h Prefs.m Tweak.m
+          set -e
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK=$SDK"
           for unit in Tweak Prefs; do
             opts=(-bundle)
             if [[ $unit == Tweak ]]; then opts=(-dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar.dylib); fi
@@ -42,7 +43,6 @@ jobs:
       - name: Gate - arm64e PAC and no responder hooks
         run: |
           set -euo pipefail
-          exec > >(tee -a build.log) 2>&1
           for unit in Tweak Prefs; do
             n=$(otool -tv "$unit.arm64e" | grep -cE 'blraa|blrab|braa|brab|autia|autib|pacia|pacib|pacibsp|autibsp' || true)
             echo "$unit PAC=$n"
@@ -53,10 +53,7 @@ jobs:
           done
           echo "GATES PASSED"
 
-      - if: failure()
-        run: tail -40 build.log | while read -r s; do echo "::error::$s"; done
-
       - name: Export signed builds
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r5" Tweak Prefs checksums.txt
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r6" Tweak Prefs checksums.txt
