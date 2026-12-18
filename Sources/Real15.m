@@ -1,0 +1,10 @@
+fill.backgroundColor=pct>.9?UIColor.systemRedColor:pct>.75?UIColor.systemOrangeColor:UIColor.systemGreenColor;
+[bar addSubview:fill];
+y+=34;
+}CGFloat cw=(w-20)/3.;
+for(NSInteger i=0;
+i<MIN((NSInteger)3,(NSInteger)scWeather.count);
+i++){NSDictionary *v=scWeather[i];
+UILabel *a=[[UILabel alloc]initWithFrame:CGRectMake(10+cw*i,y,cw,25)];
+a.text=[NSString stringWithFormat:@"%@ %@",v[@"emoji"],v[@"name"]];
+a.font=[UIFont systemFontOfSize:11];
