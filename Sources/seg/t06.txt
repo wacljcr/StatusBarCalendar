@@ -1,0 +1,15 @@
+  p.transform=CGAffineTransformMakeScale(s,s);W.hidden=NO;fetch();
+ });
+}
+static void ev(UIEvent *e){
+ if(e.type!=UIEventTypeTouches||W)return;
+ UITouch *t=e.allTouches.anyObject;if(t.phase!=UITouchPhaseBegan)return;
+ CGPoint p=[t locationInView:nil];CGFloat w=UIScreen.mainScreen.bounds.size.width;
+ if(p.x<0||p.x>MIN(90.0,w*.22)||p.y<0||p.y>38)return;
+ NSTimeInterval n=NSDate.date.timeIntervalSince1970;
+ BOOL dbl=n-T0<.42&&hypot(p.x-P0.x,p.y-P0.y)<25;
+ T0=n;P0=p;if(dbl)show(t.window.windowScene);
+}
+static void(*O)(id,SEL,UIEvent*);
+static void hk(id o,SEL s,UIEvent *e){@try{ev(e);}@catch(id x){}if(O)O(o,s,e);}
+__attribute__((constructor))static void ini(void){dispatch_async(dispatch_get_main_queue(),^{Method m=class_getInstanceMethod(UIApplication.class,@selector(sendEvent:));if(m)O=(void(*)(id,SEL,UIEvent*))method_setImplementation(m,(IMP)hk);});}
