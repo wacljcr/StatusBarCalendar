@@ -44,9 +44,7 @@ static void handleClock(UIEvent *event,const char *src){
  win.hidden=NO;
  wlog([NSString stringWithFormat:@"panel via %s scene=%@ lvl=%.0f",src,scene?@"yes":@"NO",win.windowLevel]);
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
-  wlog([NSString stringWithFormat:@"view %.0fx%.0f sub=%lu winFrame=%@ hidden=%d alpha=%.2f",
-        vc.view.bounds.size.width,vc.view.bounds.size.height,(unsigned long)vc.view.subviews.count,
-        NSStringFromCGRect(win.frame),(int)win.hidden,win.alpha]);
+  wlog([NSString stringWithFormat:@"view %.0fx%.0f sub=%lu winFrame=%@ hidden=%d alpha=%.2f",vc.view.bounds.size.width,vc.view.bounds.size.height,(unsigned long)vc.view.subviews.count,NSStringFromCGRect(win.frame),(int)win.hidden,win.alpha]);
  });
  });
 }
