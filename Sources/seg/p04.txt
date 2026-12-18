@@ -1,0 +1,15 @@
+  l[i]=@{@"name":[p[0] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet],@"lat":p[1],@"lon":p[2]};
+  d[@"weatherLocations"]=l;sv(d);
+ }]];
+ [self presentViewController:a animated:YES completion:nil];
+}
+-(void)test{
+ NSString *k=cfg()[@"caiyunKey"];NSArray *l=cfg()[@"weatherLocations"];
+ if(!k.length||!l.count){[self msg:@"请先填写 Key 和至少一个地点"];return;}
+ NSDictionary *o=l.firstObject;NSString *u=[NSString stringWithFormat:@"https://api.caiyunapp.com/v2.6/%@/%@,%@/weather?alert=true",k,o[@"lon"],o[@"lat"]];
+ [[[NSURLSession sharedSession]dataTaskWithURL:[NSURL URLWithString:u] completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+  dispatch_async(dispatch_get_main_queue(),^{[self msg:(e||!d)?@"连接失败：检查 Key / 网络 / 经纬度":@"连接成功，天气数据可用"];});
+ }] resume];
+}
+-(void)msg:(NSString*)m{UIAlertController *a=[UIAlertController alertControllerWithTitle:@"测试连接" message:m preferredStyle:UIAlertControllerStyleAlert];[a addAction:[UIAlertAction actionWithTitle:@"好" style:0 handler:nil]];[self presentViewController:a animated:YES completion:nil];}
+@end
