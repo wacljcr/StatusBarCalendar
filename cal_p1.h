@@ -5,6 +5,24 @@
 #define ROOT @"/var/mobile/Library/Application Support/com.wa1y.StatusBarCalendar/"
 static NSDictionary *state;
 static UIWindow *popup;
+#define UIROOT @"/var/mobile/Library/Application Support/com.wa1y.StatusBarCalendar/"
+static NSInteger uiSaveSerial;
+static void saveUIScale(CGFloat scale){
+ uiSaveSerial++;
+ NSInteger serial=uiSaveSerial;
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.35*NSEC_PER_SEC)),dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+  if(serial!=uiSaveSerial)return;
+  NSDictionary *d=@{@"scale":@(scale)};
+  NSString *p=[UIROOT stringByAppendingPathComponent:@"ui.plist"];
+  [d writeToFile:p atomically:YES];
+ });
+}
+static CGFloat loadUIScale(void){
+ NSDictionary *d=[NSDictionary dictionaryWithContentsOfFile:[UIROOT stringByAppendingPathComponent:@"ui.plist"]];
+ NSNumber *n=d[@"scale"];
+ CGFloat v=n?MAX(0.70,MIN(1.50,n.doubleValue)):1.0;
+ return isfinite(v)?v:1.0;
+}
 static void closePanel(void){popup.hidden=YES;popup=nil;}
 static BOOL reloadState(void){
  NSDictionary *d=[NSDictionary dictionaryWithContentsOfFile:ROOT @"state.plist"];
@@ -39,7 +57,4 @@ static void readMemory(void){
 @interface WSCPanel:UIViewController
 @property(strong) NSDate *month;
 @property(strong) UILabel *detail;
-@end
-@implementation WSCPanel
--(UIInterfaceOrientationMask)supportedInterfaceOrientations{return UIInterfaceOrientationMaskPortrait;}
--(void)outside{closePanel();}
+@property(weak) UIView *panelBox;
