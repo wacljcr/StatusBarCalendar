@@ -1,0 +1,15 @@
+@interface WSCPanel:UIViewController
+@property(strong) NSDate *month;@property(strong) UILabel *detail;@property(weak) UIView *panelBox;@property CGFloat panelScale;@property CGPoint panelOrigin;@property CGPoint dragStart;@property CGPoint originStart;@property BOOL dragging;
+@end
+@implementation WSCPanel
+-(UIInterfaceOrientationMask)supportedInterfaceOrientations{return UIInterfaceOrientationMaskPortrait;}
+-(void)outside{closePanel();}
+-(void)closeTapped{closePanel();}
+-(void)pinched:(UIPinchGestureRecognizer*)g{if(g.state==UIGestureRecognizerStateBegan||g.state==UIGestureRecognizerStateChanged){self.panelScale=MAX(0.70,MIN(1.50,self.panelScale*g.scale));g.scale=1.0;self.panelBox.transform=CGAffineTransformMakeScale(self.panelScale,self.panelScale);saveUIState(self.panelScale,self.panelOrigin);}else if(g.state==UIGestureRecognizerStateEnded||g.state==UIGestureRecognizerStateCancelled)saveUIState(self.panelScale,self.panelOrigin);}
+-(void)longPressBegan:(UILongPressGestureRecognizer*)g{if(g.state==UIGestureRecognizerStateBegan){self.dragging=YES;self.dragStart=[g locationInView:self.view];self.originStart=self.panelOrigin;}else if(self.dragging&&(g.state==UIGestureRecognizerStateChanged||g.state==UIGestureRecognizerStateEnded||g.state==UIGestureRecognizerStateCancelled)){CGPoint now=[g locationInView:self.view];CGFloat dx=now.x-self.dragStart.x,dy=now.y-self.dragStart.y;CGFloat maxX=self.view.bounds.size.width-self.panelBox.bounds.size.width*self.panelScale-8,maxY=self.view.bounds.size.height-self.panelBox.bounds.size.height*self.panelScale-8;self.panelOrigin=CGPointMake(MAX(8,MIN(maxX,self.originStart.x+dx)),MAX(8,MIN(maxY,self.originStart.y+dy)));self.panelBox.frame=(CGRect){self.panelOrigin,self.panelBox.bounds.size};if(g.state!=UIGestureRecognizerStateChanged){self.dragging=NO;saveUIState(self.panelScale,self.panelOrigin);}}}
+-(void)selectDay:(UIButton*)b{self.detail.text=b.accessibilityLabel;}
+-(void)move:(UIButton*)b{NSCalendar *c=[[NSCalendar alloc]initWithCalendarIdentifier:NSCalendarIdentifierGregorian];self.month=b.tag?[c dateByAddingUnit:NSCalendarUnitMonth value:b.tag toDate:self.month options:0]:nil;[self paint];}
+-(void)weatherUpdated{[self paint];}
+-(void)dealloc{[[NSNotificationCenter defaultCenter]removeObserver:self];}
+-(void)viewDidLoad{[super viewDidLoad];NSDictionary *ui=loadUIState();self.panelScale=[ui[@"scale"] doubleValue];self.panelOrigin=CGPointMake([ui[@"x"] doubleValue],[ui[@"y"] doubleValue]);[[NSNotificationCenter defaultCenter]addObserver:self selector:@selector(weatherUpdated) name:@"WSCWeatherUpdated" object:nil];[self paint];fetchWeather();}
+-(NSArray*)todosOf:(NSString*)day done:(BOOL)done{NSMutableArray *r=[NSMutableArray array];NSArray *list=state[@"todos"];if(![list isKindOfClass:NSArray.class])return r;for(id t in list){if(![t isKindOfClass:NSDictionary.class])continue;NSString *d=t[@"date"],*s=t[@"title"];BOOL f=[t[@"done"] boolValue];if(![d isKindOfClass:NSString.class]||![s isKindOfClass:NSString.class]||!s.length||f!=done)continue;if(day?[d isEqual:day]:NO)[r addObject:t];}return r;}
