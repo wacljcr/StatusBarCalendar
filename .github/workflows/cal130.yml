@@ -14,16 +14,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build calendar and Settings
+      - name: Decode sources
         run: |
-          set -x
-          python3 -c "import base64,gzip;open('Calendar.h','wb').write(gzip.decompress(base64.b64decode(open('calendar_src.b64','rb').read())))"
-          python3 -c "import base64,gzip;open('Prefs.m','wb').write(gzip.decompress(base64.b64decode(open('prefs_src.b64','rb').read())))"
+          set -e
+          python3 -c "import base64,gzip,re;d=open('calendar_src.b64','rb').read();d=re.sub(rb'[^A-Za-z0-9+/=]',b'',d);o=gzip.decompress(base64.b64decode(d));open('Calendar.h','wb').write(o);print('Calendar.h',len(o))"
+          python3 -c "import base64,gzip,re;d=open('prefs_src.b64','rb').read();d=re.sub(rb'[^A-Za-z0-9+/=]',b'',d);o=gzip.decompress(base64.b64decode(d));open('Prefs.m','wb').write(o);print('Prefs.m',len(o))"
           python3 patch_prefs.py Prefs.m
           ls -l Calendar.h Prefs.m Tweak.m
+
+      - name: Build
+        run: |
           set -e
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          echo "SDK=$SDK"
           for unit in Tweak Prefs; do
             opts=(-bundle)
             if [[ $unit == Tweak ]]; then opts=(-dynamiclib -Wl,-install_name,@rpath/StatusBarCalendar.dylib); fi
@@ -36,24 +38,32 @@ jobs:
             done
             xcrun lipo -create "$unit.arm64" "$unit.arm64e" -output "$unit"
             xcrun lipo "$unit" -verify_arch arm64 arm64e
-            echo "$unit built"
           done
           shasum -a 256 Tweak Prefs > checksums.txt
 
-      - name: Gate - arm64e PAC and no responder hooks
+      - name: Gates
         run: |
-          set -euo pipefail
+          set -e
           for unit in Tweak Prefs; do
             n=$(otool -tv "$unit.arm64e" | grep -cE 'blraa|blrab|braa|brab|autia|autib|pacia|pacib|pacibsp|autibsp' || true)
-            echo "$unit PAC=$n"
-            test "$n" -gt 0
+            echo "$unit PAC=$n"; test "$n" -gt 0
             c=$(strings -a "$unit" | grep -cE 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
-            echo "$unit responder=$c"
-            test "$c" -eq 0
+            echo "$unit responder=$c"; test "$c" -eq 0
           done
-          echo "GATES PASSED"
 
-      - name: Export signed builds
+      - name: Report diagnostics on failure
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r6" Tweak Prefs checksums.txt
+        run: |
+          {
+            echo "workspace files:"; ls -l || true
+            echo "decode retry:"; python3 -c "import base64,gzip,re;d=open('calendar_src.b64','rb').read();print('b64 size',len(d));print('head',d[:40])" || true
+          } > diag.txt 2>&1
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -f body="$(head -c 6000 diag.txt)" || true
+
+      - name: Export
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r7" Tweak Prefs checksums.txt
