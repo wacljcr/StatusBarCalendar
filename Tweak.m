@@ -60,7 +60,7 @@ static void winEvent(id receiver,SEL sel,UIEvent *event){
 }
 __attribute__((constructor)) static void initCalendar(void){
  dispatch_async(dispatch_get_main_queue(),^{
- wlog(@"injected 1.0.33");
+ wlog(@"injected 1.0.34");
  static int token;notify_register_dispatch("com.wa1y.StatusBarCalendar.v30.changed",&token,dispatch_get_main_queue(),^(int t){reloadState();});
  BOOL on=reloadState();
  Method m=class_getInstanceMethod(UIApplication.class,@selector(sendEvent:));
