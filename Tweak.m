@@ -15,38 +15,49 @@ static void wlog(NSString *m){
   [buf writeToFile:p atomically:YES];
  }@catch(id e){}
 }
-static void handleClock(UIEvent *event){
- if(popup||event.type!=UIEventTypeTouches)return;
+static BOOL busy=NO;
+static void handleClock(UIEvent *event,const char *src){
+ if(busy||popup||event.type!=UIEventTypeTouches)return;
  UITouch *t=nil;
  for(UITouch *x in event.allTouches)if(x.phase==UITouchPhaseBegan){t=x;break;}
  if(!t)return;
  CGPoint p=[t locationInView:nil];
  static int seen=0;
- if(seen<12){seen++;wlog([NSString stringWithFormat:@"touch #%d x=%.0f y=%.0f",seen,p.x,p.y]);}
- CGFloat w=UIScreen.mainScreen.bounds.size.width;
- CGFloat top=UIScreen.mainScreen.bounds.size.height*.10;
- if(p.y<0||p.y>top||p.x<0||p.x>w*.46)return;
+ if(seen<20){seen++;wlog([NSString stringWithFormat:@"evt[%s] x=%.0f y=%.0f n=%lu",src,p.x,p.y,(unsigned long)event.allTouches.count]);}
+ CGFloat sw=UIScreen.mainScreen.bounds.size.width,sh=UIScreen.mainScreen.bounds.size.height;
+ if(p.y<0||p.y>sh*.10||p.x<0||p.x>sw*.46)return;
+ busy=YES;
  UIWindowScene *scene=t.window.windowScene;
  dispatch_async(dispatch_get_main_queue(),^{
+ busy=NO;
  if(popup)return;
- if(!reloadState()){wlog(@"tap: reloadState=NO (disabled or invalid)");return;}
+ if(!reloadState()){wlog(@"tap: reloadState=NO");return;}
  WSCCalendarWindow *win=scene?[[WSCCalendarWindow alloc]initWithWindowScene:scene]:[[WSCCalendarWindow alloc]initWithFrame:UIScreen.mainScreen.bounds];
  win.frame=UIScreen.mainScreen.bounds;win.windowLevel=UIWindowLevelStatusBar+12;win.backgroundColor=UIColor.clearColor;win.rootViewController=[WSCPanel new];popup=win;win.hidden=NO;
- wlog([NSString stringWithFormat:@"tap: panel shown x=%.0f y=%.0f",p.x,p.y]);
+ wlog([NSString stringWithFormat:@"tap: panel shown via %s at %.0f,%.0f",src,p.x,p.y]);
  });
 }
-static void (*sendOriginal)(id,SEL,UIEvent*);
-static void clockEvent(id receiver,SEL sel,UIEvent *event){
- @try{handleClock(event);}@catch(NSException *e){wlog([@"exception: " stringByAppendingString:e.reason?:@"?"]);}
- sendOriginal(receiver,sel,event);
+static void (*appOrig)(id,SEL,UIEvent*);
+static void (*winOrig)(id,SEL,UIEvent*);
+static void appEvent(id receiver,SEL sel,UIEvent *event){
+ @try{handleClock(event,"app");}@catch(NSException *e){wlog([@"app exception: " stringByAppendingString:e.reason?:@"?"]);}
+ if(appOrig)appOrig(receiver,sel,event);
+}
+static void winEvent(id receiver,SEL sel,UIEvent *event){
+ @try{handleClock(event,"win");}@catch(NSException *e){wlog([@"win exception: " stringByAppendingString:e.reason?:@"?"]);}
+ if(winOrig)winOrig(receiver,sel,event);
 }
 __attribute__((constructor)) static void initCalendar(void){
  dispatch_async(dispatch_get_main_queue(),^{
- wlog(@"injected 1.0.31");
+ wlog(@"injected 1.0.32");
  static int token;notify_register_dispatch("com.wa1y.StatusBarCalendar.v30.changed",&token,dispatch_get_main_queue(),^(int t){reloadState();});
  BOOL on=reloadState();
  Method m=class_getInstanceMethod(UIApplication.class,@selector(sendEvent:));
- if(m)sendOriginal=(void(*)(id,SEL,UIEvent*))method_setImplementation(m,(IMP)clockEvent);
- wlog([NSString stringWithFormat:@"hook %@, enabled=%d, screen=%.0fx%.0f",m?@"ok":@"missing",(int)on,UIScreen.mainScreen.bounds.size.width,UIScreen.mainScreen.bounds.size.height]);
+ if(m)appOrig=(void(*)(id,SEL,UIEvent*))method_setImplementation(m,(IMP)appEvent);
+ Method m2=class_getInstanceMethod(UIWindow.class,@selector(sendEvent:));
+ if(m2)winOrig=(void(*)(id,SEL,UIEvent*))method_setImplementation(m2,(IMP)winEvent);
+ Method m3=class_getInstanceMethod(UIApplication.class,NSSelectorFromString(@"_sendEvent:"));
+ if(m3)method_setImplementation(m3,(IMP)appEvent);
+ wlog([NSString stringWithFormat:@"hook app=%d win=%d priv=%d, enabled=%d, screen=%.0fx%.0f",m!=nil,m2!=nil,m3!=nil,(int)on,UIScreen.mainScreen.bounds.size.width,UIScreen.mainScreen.bounds.size.height]);
  });
 }
