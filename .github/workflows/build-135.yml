@@ -1,0 +1,66 @@
+name: StatusBarCalendar 1.0.35
+on:
+  workflow_dispatch:
+  push:
+    branches: [v1.0.35]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          brew install ldid dpkg xz perl || true
+          git clone --depth=1 https://github.com/theos/theos.git "$HOME/theos"
+          export THEOS="$HOME/theos"
+          "$THEOS/bin/update-theos"
+          mkdir -p "$THEOS/sdks"
+          gh release download -R theos/sdks -p 'iPhoneOS14.5.sdk.tar.xz' -D /tmp
+          tar -xJf /tmp/iPhoneOS14.5.sdk.tar.xz -C "$THEOS/sdks"
+          ln -sf "$THEOS/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/iPhoneOS14.0.sdk"
+      - name: Build
+        run: |
+          set -euo pipefail
+          export THEOS="$HOME/theos"
+          make clean || true
+          make package 2>&1 | tee build.log
+          DYLIB=$(find .theos -name 'StatusBarCalendar.dylib' -type f | head -1)
+          PANE=$(find .theos -path '*StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs' -type f | head -1)
+          test -n "$DYLIB" && test -n "$PANE"
+          lipo -info "$DYLIB"; lipo -info "$PANE"
+          COUNT=$(strings -a "$DYLIB" | grep -Eic 'becomeFirstResponder|resignFirstResponder|canBecomeFirstResponder' || true)
+          test "$COUNT" -eq 0
+          mkdir -p packages
+          cp "$DYLIB" /tmp/tweak.dylib; cp "$PANE" /tmp/prefs
+          PKGID=$(grep '^Package:' control | awk '{print $2}'); VER=$(grep '^Version:' control | awk '{print $2}')
+          for ARCH in iphoneos-arm64 iphoneos-arm64e; do
+            STAGE="stage-$ARCH"; rm -rf "$STAGE"; mkdir -p "$STAGE/DEBIAN" "$STAGE/var/jb/usr/lib/TweakInject" "$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle" "$STAGE/var/jb/Library/PreferenceLoader/Preferences"
+            cp /tmp/tweak.dylib "$STAGE/var/jb/usr/lib/TweakInject/StatusBarCalendar.dylib"
+            cp StatusBarCalendar.plist "$STAGE/var/jb/usr/lib/TweakInject/StatusBarCalendar.plist"
+            cp /tmp/prefs "$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/StatusBarCalendarPrefs"
+            cp layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/Info.plist layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/Root.plist "$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/"
+            cp layout/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist "$STAGE/var/jb/Library/PreferenceLoader/Preferences/"
+            cp -R Resources/*.png "$STAGE/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/" 2>/dev/null || true
+            cp control "$STAGE/DEBIAN/control"; sed -i '' "s/^Architecture:.*/Architecture: $ARCH/" "$STAGE/DEBIAN/control"
+            printf '#!/bin/sh\nexit 0\n' > "$STAGE/DEBIAN/postinst"; printf '#!/bin/sh\nexit 0\n' > "$STAGE/DEBIAN/postrm"; chmod 755 "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
+            dpkg-deb --root-owner-group -Zgzip -z9 -b "$STAGE" "packages/${PKGID}_${VER}_${ARCH}.deb"
+            ar t "packages/${PKGID}_${VER}_${ARCH}.deb"; dpkg-deb -I "packages/${PKGID}_${VER}_${ARCH}.deb" >/dev/null; dpkg-deb -c "packages/${PKGID}_${VER}_${ARCH}.deb" >/dev/null
+            shasum -a 256 "packages/${PKGID}_${VER}_${ARCH}.deb"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StatusBarCalendar-1.0.35-debs
+          path: packages/*.deb
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VER=$(grep '^Version:' control | awk '{print $2}')
+          gh release create "v${VER}" packages/*.deb --title "StatusBarCalendar v${VER}" --notes 'Double tap time, draggable panel, disk storage, Caiyun weather.' || gh release upload "v${VER}" packages/*.deb --clobber
