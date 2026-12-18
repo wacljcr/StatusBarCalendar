@@ -5,8 +5,10 @@ grep -E '^Version' control
 git clone --depth=1 https://github.com/theos/theos.git "$THEOS" 2>/dev/null || true
 "$THEOS/bin/update-theos" >/dev/null 2>&1 || true
 mkdir -p "$THEOS/sdks"
-[ -f /tmp/sdk.tar.xz ] || gh release download -R theos/sdks -p 'iPhoneOS14.5.sdk.tar.xz' -D /tmp -O /tmp/sdk.tar.xz
-[ -d "$THEOS/sdks/iPhoneOS14.5.sdk" ] || tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+if [ ! -d "$THEOS/sdks/iPhoneOS14.5.sdk" ]; then
+  gh release download -R theos/sdks -p 'iPhoneOS14.5.sdk.tar.xz' -O /tmp/sdk.tar.xz
+  tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+fi
 ln -sfn "$THEOS/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/iPhoneOS14.0.sdk"
 chmod 0755 layout/DEBIAN/* || true
 make clean >/dev/null 2>&1 || true
