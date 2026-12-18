@@ -1,0 +1,25 @@
+sed -e 's/1\.0\.[0-9][0-9]*/1.0.36/g' layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/Info.plist > /tmp/i && mv /tmp/i layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/Info.plist
+grep -E '^Version' control
+
+# 4. 编译
+git clone --depth=1 https://github.com/theos/theos.git "$THEOS" 2>/dev/null || true
+"$THEOS/bin/update-theos" >/dev/null 2>&1 || true
+mkdir -p "$THEOS/sdks"
+[ -f /tmp/sdk.tar.xz ] || gh release download -R theos/sdks -p 'iPhoneOS14.5.sdk.tar.xz' -D /tmp -O /tmp/sdk.tar.xz
+[ -d "$THEOS/sdks/iPhoneOS14.5.sdk" ] || tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+ln -sfn "$THEOS/sdks/iPhoneOS14.5.sdk" "$THEOS/sdks/iPhoneOS14.0.sdk"
+chmod 0755 layout/DEBIAN/* || true
+make clean >/dev/null 2>&1 || true
+make package 2>&1 | tail -40
+
+# 5. 取产物并硬校验
+DYLIB=$(find .theos -name 'StatusBarCalendar.dylib' -type f | head -1)
+PANE=$(find .theos -name 'StatusBarCalendarPrefs' -type f | head -1)
+echo "DYLIB=$DYLIB"; echo "PANE=$PANE"
+test -n "$DYLIB"; test -n "$PANE"
+lipo -info "$DYLIB"; lipo -info "$PANE"
+echo "redline=$(strings -a "$DYLIB" | grep -ci becomeFirstResponder || true)"
+echo "pinch=$(strings -a "$DYLIB" | grep -ci Pinch || true)"
+echo "drag=$(strings -a "$DYLIB" | grep -ci LongPress || true)"
+echo "disk=$(strings -a "$DYLIB" | grep -ci statfs || true)"
+echo "weather=$(strings -a "$DYLIB" | grep -ci caiyun || true)"
