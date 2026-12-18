@@ -1,0 +1,24 @@
+  NSDictionary *l=ls[i];NSString *lat=[l[@"lat"] description],*lon=[l[@"lon"] description];
+  if(!lat.length||!lon.length)continue;
+  NSString *u2=[NSString stringWithFormat:@"https://api.caiyunapp.com/v2.6/%@/%@,%@/weather?alert=true",k,lon,lat];
+  NSURLSessionDataTask *t=[[NSURLSession sharedSession]dataTaskWithURL:[NSURL URLWithString:u2] completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+   if(e||!d)return;
+   NSDictionary *j=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+   NSDictionary *rt=j[@"result"][@"realtime"];
+   if(![rt isKindOfClass:NSDictionary.class])return;
+   double rain=[[rt[@"precipitation"][@"local"][@"intensity"] description] doubleValue];
+   NSInteger lv=rain<=0?0:rain<2.5?1:rain<10?2:3;
+   NSString *nm=[l[@"name"] description]; if(!nm.length)nm=[NSString stringWithFormat:@"地点%ld",(long)i+1];
+   NSDictionary *v=@{@"name":nm,@"emoji":em([rt[@"skycon"] description]),@"level":@(lv),@"rain":lv?(lv==1?@"小雨":lv==2?@"中雨":@"暴雨"):@""};
+   dispatch_async(dispatch_get_main_queue(),^{[WX addObject:v];[[NSNotificationCenter defaultCenter]postNotificationName:@"WXOK" object:nil];});
+  }];
+  [t resume];
+ }
+}
+@interface SC:UIView
+@property CGFloat s;@property CGPoint d0,c0;@property BOOL dg;
+@end
+@implementation SC
+-(id)initWithFrame:(CGRect)f{
+ if((self=[super initWithFrame:f])){
+  self.backgroundColor=UIColor.secondarySystemBackgroundColor;self.layer.cornerRadius=16;self.clipsToBounds=YES;
