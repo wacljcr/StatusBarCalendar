@@ -22,29 +22,9 @@ jobs:
           base64 -D -i prefs_src.b64 -o Prefs.m.gz
           gunzip -f Prefs.m.gz
           wc -c Calendar.h Prefs.m
-          head -1 Calendar.h
-          head -1 Prefs.m
 
-      - name: Patch Prefs.m with PSListController bridge methods
-        run: |
-          set -euo pipefail
-          python3 - <<'EOF'
-          p = 'Prefs.m'
-          s = open(p).read()
-          anchor = '-(id)initForContentSize:(CGSize)s{return [self initWithStyle:UITableViewStyleInsetGrouped];}'
-          add = anchor + '''
--(void)setSpecifier:(id)s{self.specifier=s;}
--(void)setRootController:(id)c{}
--(id)rootController{return nil;}
--(void)setParentController:(id)c{}
--(id)parentController{return nil;}
--(void)setPreferenceValue:(id)v specifier:(id)s{}
--(id)readPreferenceValue:(id)s{return nil;}
--(void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];[self.tableView reloadData];}'''
-          assert anchor in s, 'anchor missing'
-          open(p, 'w').write(s.replace(anchor, add, 1))
-          print('bridge methods injected')
-          EOF
+      - name: Patch panel bridge methods
+        run: python3 patch_prefs.py Prefs.m
 
       - name: Build calendar and Settings (arm64 + arm64e)
         run: |
@@ -75,7 +55,7 @@ jobs:
           for unit in Tweak Prefs; do
             n=$(otool -tv "$unit.arm64e" | grep -cE 'blraa|blrab|braa|brab|autia|autib|pacia|pacib|pacibsp|autibsp' || true)
             echo "$unit arm64e PAC instruction count = $n"
-            test "$n" -gt 0 || { echo "FATAL: $unit arm64e slice has no PAC instructions -> would SIGTRAP in SpringBoard"; exit 1; }
+            test "$n" -gt 0 || { echo "FATAL: no PAC instructions in $unit"; exit 1; }
             codesign --verify "$unit.arm64e"
           done
           echo "PAC gate passed"
@@ -95,4 +75,4 @@ jobs:
       - name: Export signed builds
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r2" Tweak Prefs checksums.txt
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r3" Tweak Prefs checksums.txt
