@@ -1,0 +1,16 @@
+[self addSubview:x];
+CGFloat y=45;
+NSArray *wd=@[@"日",@"一",@"二",@"三",@"四",@"五",@"六"];
+for(int i=0;
+i<7;
+i++){UILabel *l=[[UILabel alloc]initWithFrame:CGRectMake(8+i*(w-16)/7,y,(w-16)/7,20)];
+l.text=wd[i];
+l.textAlignment=1;
+l.font=[UIFont systemFontOfSize:11];
+[self addSubview:l];
+}y+=24;
+for(int r=0;
+r<5;
+r++)for(int c=0;
+c<7;
+c++){UILabel *l=[[UILabel alloc]initWithFrame:CGRectMake(8+c*(w-16)/7,y+r*30,(w-16)/7,27)];
