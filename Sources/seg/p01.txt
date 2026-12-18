@@ -1,0 +1,20 @@
+#import <UIKit/UIKit.h>
+#import <Preferences/Preferences.h>
+#define DD @"/var/mobile/Library/Application Support/com.wa1y.StatusBarCalendar"
+static NSMutableDictionary *cfg(void){return [NSMutableDictionary dictionaryWithContentsOfFile:[DD stringByAppendingPathComponent:@"ui.plist"]]?:[NSMutableDictionary dictionary];}
+static void sv(NSDictionary *d){[[NSFileManager defaultManager]createDirectoryAtPath:DD withIntermediateDirectories:YES attributes:nil error:nil];[d writeToFile:[DD stringByAppendingPathComponent:@"ui.plist"] atomically:YES];}
+@interface StatusBarCalendarRootListController:PSListController
+@end
+@implementation StatusBarCalendarRootListController
+-(id)specifiers{
+ if(!_specifiers){
+  _specifiers=[NSMutableArray array];
+  PSSpecifier *g=[PSSpecifier groupSpecifierWithName:@"触发"];
+  [_specifiers addObject:g];
+  PSSpecifier *t=[PSSpecifier preferenceSpecifierNamed:@"双击状态栏时间打开面板" target:self set:@selector(setPreferenceValue:specifier:) get:@selector(readPreferenceValue:) detail:nil cell:PSControlSwitch edit:nil];
+  [t setProperty:@"enabled" forKey:@"key"];[t setProperty:@"com.wa1y.StatusBarCalendar" forKey:@"defaults"];
+  [t setProperty:@YES forKey:@"default"];
+  [_specifiers addObject:t];
+  [_specifiers addObject:[PSSpecifier groupSpecifierWithName:@"彩云天气"]];
+  NSArray *rows=@[@"彩云 API Key",@"测试连接",@"地点 1（名称/纬度/经度）",@"地点 2（名称/纬度/经度）",@"地点 3（名称/纬度/经度）"];
+  for(NSString *r in rows){
