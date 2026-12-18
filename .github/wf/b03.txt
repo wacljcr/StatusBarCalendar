@@ -1,0 +1,23 @@
+test "$(strings -a "$DYLIB" | grep -ci Pinch)" -gt 0
+test "$(strings -a "$DYLIB" | grep -ci caiyun)" -gt 0
+test "$(strings -a "$DYLIB" | grep -ci becomeFirstResponder || true)" -eq 0
+
+# 6. 重打 deb（保证图标与版本一致）
+mkdir -p out
+for ARCH in iphoneos-arm64 iphoneos-arm64e; do
+  S="stage-$ARCH"; rm -rf "$S"
+  B="$S/var/jb/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle"
+  mkdir -p "$S/DEBIAN" "$S/var/jb/usr/lib/TweakInject" "$B" "$S/var/jb/Library/PreferenceLoader/Preferences"
+  cp "$DYLIB" "$S/var/jb/usr/lib/TweakInject/StatusBarCalendar.dylib"
+  cp StatusBarCalendar.plist "$S/var/jb/usr/lib/TweakInject/StatusBarCalendar.plist"
+  cp "$PANE" "$B/StatusBarCalendarPrefs"
+  cp layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/Info.plist "$B/"
+  cp layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle/icon*.png "$B/"
+  cp layout/Library/PreferenceLoader/Preferences/StatusBarCalendarEntry.plist "$S/var/jb/Library/PreferenceLoader/Preferences/"
+  cp control "$S/DEBIAN/control"
+  sed -i '' "s/^Architecture:.*/Architecture: $ARCH/" "$S/DEBIAN/control"
+  printf '#!/bin/sh\nexit 0\n' > "$S/DEBIAN/postinst"
+  printf '#!/bin/sh\nexit 0\n' > "$S/DEBIAN/postrm"
+  chmod 0755 "$S/DEBIAN/postinst" "$S/DEBIAN/postrm"
+  dpkg-deb --root-owner-group -Zgzip -z9 -b "$S" "out/StatusBarCalendar_1.0.36_${ARCH}.deb"
+  dpkg-deb -I "out/StatusBarCalendar_1.0.36_${ARCH}.deb" >/dev/null
