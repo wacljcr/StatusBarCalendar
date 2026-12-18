@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+export THEOS="$HOME/theos"
+
+# 1. 用分片还原真实源码
+cat Sources/seg/t*.txt > Sources/Tweak.m
+cat Sources/seg/p*.txt > Sources/RootListController.m
+wc -c Sources/Tweak.m Sources/RootListController.m
+
+# 2. 图标：三档 PNG（纯 python 生成，避免字符转义问题）
+python3 - <<'PY'
+import struct,zlib,os
+def png(w,h,path):
+    raw=b''
+    for y in range(h):
+        raw+=b'\x00'
+        for x in range(w):
+            cx,cy=x-w/2.0,y-h/2.0
+            if abs(cx)<w*0.46 and abs(cy)<h*0.46:
+                if h*0.28<cy<h*0.40: raw+=b'\xff\xff\xff'
+                elif cy>=h*0.40 and abs(cx)<w*0.34: raw+=b'\xff\xff\xff'
+                else: raw+=b'\xef\x50\x32'
+            else: raw+=b'\x00\x00\x00\x00'
+    def ck(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+    open(path,'wb').write(b'\x89PNG\r\n\x1a\n'+ck(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+ck(b'IDAT',zlib.compress(raw,9))+ck(b'IEND',b''))
+d='layout/Library/PreferenceBundles/StatusBarCalendarPrefs.bundle'
+A=chr(64)
+for n,s in (('icon.png',29),('icon'+A+'2x.png',58),('icon'+A+'3x.png',87)):
+    png(s,s,os.path.join(d,n))
+print('icons ok', os.listdir(d))
+PY
+
+# 3. 版本号统一
+sed -e 's/1\.0\.[0-9][0-9]*/1.0.36/g' control > /tmp/c && mv /tmp/c control
