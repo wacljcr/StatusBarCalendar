@@ -1,4 +1,4 @@
-name: Calendar 1.0.30
+name: Calendar 1.0.34
 
 on: [push, workflow_dispatch]
 
@@ -17,7 +17,7 @@ jobs:
       - name: Build
         run: |
           set -e
-          ls -l Calendar.h Prefs.m Tweak.m cal_p1.h cal_p2.h cal_p3.h pref_p1.h pref_p2.h pref_p3.h
+          ls -l Calendar.h Tweak.m Prefs.m cal_s1.h cal_s2.h cal_s3.h cal_s4.h cal_s5.h cal_s6.h
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           for unit in Tweak Prefs; do
             opts=(-bundle)
@@ -48,4 +48,4 @@ jobs:
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "Memory + Todo 1.0.30 r8" Tweak Prefs checksums.txt
+        run: gh release create build-${{ github.run_id }} --target "$GITHUB_SHA" --prerelease --title "StatusBarCalendar 1.0.34" Tweak Prefs checksums.txt
