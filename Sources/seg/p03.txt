@@ -1,0 +1,18 @@
+  UIAlertController *ok=[UIAlertController alertControllerWithTitle:@"已保存" message:@"打开面板后生效" preferredStyle:UIAlertControllerStyleAlert];
+  [ok addAction:[UIAlertAction actionWithTitle:@"好" style:0 handler:nil]];
+  [self presentViewController:ok animated:YES completion:nil];
+ }]];
+ [self presentViewController:a animated:YES completion:nil];
+}
+-(void)editLoc:(NSInteger)i{
+ NSArray *ls=cfg()[@"weatherLocations"];
+ NSDictionary *o=(ls.count>i)?ls[i]:@{};
+ NSString *cur=[NSString stringWithFormat:@"%@,%@,%@",o[@"name"]?:@"",o[@"lat"]?:@"",o[@"lon"]?:@""];
+ UIAlertController *a=[UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"地点 %ld",(long)i+1] message:@"格式：名称,纬度,经度" preferredStyle:UIAlertControllerStyleAlert];
+ [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=@"北京,39.90,116.40";f.text=(o[@"name"]||o[@"lat"])?cur:@"";}];
+ [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+ [a addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+  NSArray *p=[a.textFields.firstObject.text?:@"" componentsSeparatedByString:@","];
+  if(p.count<3)return;
+  NSMutableDictionary *d=cfg();NSMutableArray *l=[d[@"weatherLocations"] mutableCopy]?:[NSMutableArray array];
+  while((NSInteger)l.count<=i)[l addObject:@{@"name":@"",@"lat":@"",@"lon":@""}];
