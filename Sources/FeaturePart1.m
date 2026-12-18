@@ -1,5 +1,5 @@
 <system-reminder>
-[Minis System Notice] The original content (~800 tokens, 3024 bytes) of this tool argument has been pruned to save context and offloaded to: /var/minis/offloads/tools/args-github_79d40186aa62.txt
+[Minis System Notice] The original content (~1371 tokens, 4810 bytes) of this tool argument has been pruned to save context and offloaded to: /var/minis/offloads/tools/args-github_42e49ac37430.txt
 
 CRITICAL: This is a placeholder notice, NOT actual file content. NEVER pass this placeholder or reuse it in subsequent file_write or file_edit calls. If you need the original content, call file_read on the offloaded path first.
 </system-reminder>
