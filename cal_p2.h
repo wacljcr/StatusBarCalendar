@@ -1,6 +1,33 @@
+@property CGFloat panelScale;
+@end
+@implementation WSCPanel
+-(UIInterfaceOrientationMask)supportedInterfaceOrientations{return UIInterfaceOrientationMaskPortrait;}
+-(void)outside{closePanel();}
+-(void)closeTapped{closePanel();}
+-(void)pinched:(UIPinchGestureRecognizer*)g{
+ if(g.state==UIGestureRecognizerStateBegan||g.state==UIGestureRecognizerStateChanged){
+  self.panelScale=MAX(0.70,MIN(1.50,self.panelScale*g.scale));
+  g.scale=1.0;
+  self.panelBox.transform=CGAffineTransformMakeScale(self.panelScale,self.panelScale);
+ }else if(g.state==UIGestureRecognizerStateEnded||g.state==UIGestureRecognizerStateCancelled){
+  saveUIScale(self.panelScale);
+ }
+}
 -(void)selectDay:(UIButton*)b{self.detail.text=b.accessibilityLabel;}
 -(void)move:(UIButton*)b{NSCalendar *c=[[NSCalendar alloc]initWithCalendarIdentifier:NSCalendarIdentifierGregorian];self.month=b.tag?[c dateByAddingUnit:NSCalendarUnitMonth value:b.tag toDate:self.month options:0]:nil;[self paint];}
--(void)viewDidLoad{[super viewDidLoad];[self paint];}
+-(void)viewDidLoad{
+ [super viewDidLoad];
+ self.panelScale=1.0;
+ [self paint];
+ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+  CGFloat saved=loadUIScale();
+  dispatch_async(dispatch_get_main_queue(),^{
+   if(fabs(saved-self.panelScale)<0.001)return;
+   self.panelScale=saved;
+   [self paint];
+  });
+ });
+}
 -(NSArray*)todosOf:(NSString*)day done:(BOOL)done{
  NSMutableArray *r=[NSMutableArray array];
  NSArray *list=state[@"todos"];
