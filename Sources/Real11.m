@@ -1,0 +1,10 @@
+UILabel *h=[[UILabel alloc]initWithFrame:CGRectMake(40,8,w-80,28)];
+h.text=@"状态栏日历";
+h.textAlignment=1;
+h.font=[UIFont boldSystemFontOfSize:17];
+[self addSubview:h];
+UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem];
+x.frame=CGRectMake(w-42,3,38,34);
+[x setTitle:@"×" forState:0];
+x.titleLabel.font=[UIFont systemFontOfSize:28];
+[x addTarget:self action:@selector(scClose) forControlEvents:UIControlEventTouchUpInside];
