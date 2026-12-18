@@ -1,0 +1,18 @@
+  NSDictionary *u=ui();self.s=[u[@"scale"] doubleValue];if(self.s<.7||self.s>1.5)self.s=1;
+  [self build];
+  [self addGestureRecognizer:[[UIPinchGestureRecognizer alloc]initWithTarget:self action:@selector(pi:)]];
+  UILongPressGestureRecognizer *lp=[[UILongPressGestureRecognizer alloc]initWithTarget:self action:@selector(lp:)];lp.minimumPressDuration=.45;lp.cancelsTouchesInView=NO;[self addGestureRecognizer:lp];
+  [[NSNotificationCenter defaultCenter]addObserver:self selector:@selector(build) name:@"WXOK" object:nil];
+ }
+ return self;
+}
+-(void)dealloc{[[NSNotificationCenter defaultCenter]removeObserver:self];}
+-(void)build{
+ for(UIView *v in [self.subviews copy])[v removeFromSuperview];
+ CGFloat w=self.bounds.size.width;
+ UILabel *h=[[UILabel alloc]initWithFrame:CGRectMake(40,8,w-80,28)];h.text=@"日历";h.textAlignment=1;h.font=[UIFont boldSystemFontOfSize:17];[self addSubview:h];
+ UIButton *x=[UIButton buttonWithType:UIButtonTypeSystem];x.frame=CGRectMake(w-42,2,38,34);[x setTitle:@"×" forState:0];x.titleLabel.font=[UIFont systemFontOfSize:28];[x addTarget:self action:@selector(cl) forControlEvents:UIControlEventTouchUpInside];[self addSubview:x];
+ CGFloat y=44;
+ NSArray *wd=@[@"日",@"一",@"二",@"三",@"四",@"五",@"六"];
+ for(int i=0;i<7;i++){UILabel *l=[[UILabel alloc]initWithFrame:CGRectMake(8+i*(w-16)/7,y,(w-16)/7,18)];l.text=wd[i];l.textAlignment=1;l.font=[UIFont systemFontOfSize:10];[self addSubview:l];}
+ y+=20;
