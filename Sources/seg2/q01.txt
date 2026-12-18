@@ -1,0 +1,25 @@
+#import <UIKit/UIKit.h>
+#define DD @"/var/mobile/Library/Application Support/com.wa1y.StatusBarCalendar"
+@interface PSListController : UIViewController
+@end
+@interface PSSpecifier : NSObject
++ (id)groupSpecifierWithName:(NSString *)n;
++ (id)preferenceSpecifierNamed:(NSString *)n target:(id)t set:(SEL)s get:(SEL)g detail:(Class)d cell:(long)c edit:(Class)e;
+- (void)setProperty:(id)v forKey:(NSString *)k;
+- (id)propertyForKey:(NSString *)k;
+- (void)setButtonAction:(SEL)a;
+@end
+static NSMutableDictionary *cfg(void){return [NSMutableDictionary dictionaryWithContentsOfFile:[DD stringByAppendingPathComponent:@"ui.plist"]]?:[NSMutableDictionary dictionary];}
+static void sv(NSDictionary *d){[[NSFileManager defaultManager]createDirectoryAtPath:DD withIntermediateDirectories:YES attributes:nil error:nil];[d writeToFile:[DD stringByAppendingPathComponent:@"ui.plist"] atomically:YES];}
+@interface StatusBarCalendarRootListController : PSListController
+{ NSMutableArray *_specs; }
+@end
+@implementation StatusBarCalendarRootListController
+- (id)specifiers{
+ if(!_specs){
+  _specs=[NSMutableArray array];
+  [_specs addObject:[PSSpecifier groupSpecifierWithName:@"触发"]];
+  id t=[PSSpecifier preferenceSpecifierNamed:@"双击状态栏时间打开面板（点此开关）" target:self set:nil get:nil detail:nil cell:8 edit:nil];
+  [t setProperty:@"enabled" forKey:@"row"];
+  [t setButtonAction:@selector(toggleEnabled:)];
+  [_specs addObject:t];
