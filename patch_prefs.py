@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # 给 WSCSettings 注入 PSListController 推子页时会发送的兼容消息，避免 doesNotRecognizeSelector 闪退
+# 注意：setSpecifier: 必须直接写 ivar，写成 self.specifier=s 会无限递归导致面板卡死
 import sys
 
 ANCHOR = '-(id)initForContentSize:(CGSize)s{return [self initWithStyle:UITableViewStyleInsetGrouped];}'
 
 BRIDGE = ANCHOR + '\n' + '\n'.join([
-    '-(void)setSpecifier:(id)s{self.specifier=s;}',
+    '-(void)setSpecifier:(id)s{_specifier=s;}',
     '-(void)setRootController:(id)c{}',
     '-(id)rootController{return nil;}',
     '-(void)setParentController:(id)c{}',
@@ -18,6 +19,10 @@ BRIDGE = ANCHOR + '\n' + '\n'.join([
 
 def main(path='Prefs.m'):
     s = open(path, encoding='utf-8').read()
+    if 'self.specifier=s;' in s:
+        s = s.replace('self.specifier=s;', '_specifier=s;')
+        open(path, 'w', encoding='utf-8').write(s)
+        print('recursion fixed')
     if 'setRootController:' in s:
         print('already patched, skip')
         return 0
